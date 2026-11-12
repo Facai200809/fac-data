@@ -1,0 +1,7 @@
+# 项目级 cargo 配置：覆盖全局镜像（全局阿里云镜像当前 403）
+# 如需恢复全局镜像，删除本文件即可
+[source.crates-io]
+replace-with = 'ustc-sparse'
+
+[source.ustc-sparse]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"

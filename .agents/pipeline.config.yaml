@@ -1,0 +1,200 @@
+# pipeline.config.yaml
+# 本文件由 /facai-init 生成，是流水线的唯一配置入口。
+# selfcheck.py 和各 skill 运行时读取此文件。
+
+# ════════════════════════════════════════════
+# 项目画像
+# ════════════════════════════════════════════
+project:
+  name: fac-data
+  language: rust+typescript        # Rust 后端（核心）+ TypeScript 前端（React + shadcn-ui，Tauri）
+  source_root: src-tauri/src       # 主源码根（Rust 后端）；前端 src/ 由 domain_checks 以绝对路径直接覆盖
+
+# ════════════════════════════════════════════
+# 构建与测试命令
+# ════════════════════════════════════════════
+commands:
+  build: cargo check --manifest-path src-tauri/Cargo.toml
+  test: cargo test --manifest-path src-tauri/Cargo.toml --lib
+  lint: cargo clippy --manifest-path src-tauri/Cargo.toml
+  # 前端命令（脚手架建立后可按需并入上方，或手动执行）：
+  #   build: npm run build
+  #   test:  npm test (vitest)
+  #   lint:  npm run lint
+
+# ════════════════════════════════════════════
+# 架构（init 第 2 步生成）
+# 模块名为 src-tauri/src/ 下的目录名（与 source_root 拼接定位）
+# ════════════════════════════════════════════
+architecture:
+  modules:
+    - app
+    - agent
+    - data
+    - analysis
+    - store
+    - ext
+    - shared
+  dependencies:                    # 合法依赖方向（from 依赖 to）
+    - { from: app,      to: agent }
+    - { from: app,      to: data }
+    - { from: app,      to: analysis }
+    - { from: app,      to: store }
+    - { from: app,      to: ext }
+    - { from: app,      to: shared }
+    - { from: agent,    to: data }
+    - { from: agent,    to: analysis }
+    - { from: agent,    to: store }
+    - { from: agent,    to: ext }
+    - { from: agent,    to: shared }
+    - { from: data,     to: shared }
+    - { from: analysis, to: shared }
+    - { from: store,    to: shared }
+    - { from: ext,      to: shared }
+  leaf_modules:                    # 同层互斥：data/analysis/store/ext 禁止互相依赖（协作经 agent 或 app 调度）
+    - data
+    - analysis
+    - store
+    - ext
+  # 注：shared 是叶子模块（不依赖任何模块），由反向依赖检查自动覆盖（任何 shared → X 均为红线）
+
+# ════════════════════════════════════════════
+# 规约（init 第 3 步生成，推导模式 + 用户偏好，无静态预设）
+# 主语言为 Rust；前端 TypeScript 专项见 domain_checks（IPC 归口）
+# ════════════════════════════════════════════
+rules:
+  import_syntax: 'use crate::'                   # Rust 模块绝对路径引用；TS 用 @/ 别名（规则文本约束）
+  forbidden_relative: 'super::super::'           # Rust 禁多级相对路径；TS 禁 ../../../
+  error_propagation: '?'                         # Rust ? 向上传播；TS throw Error（规则文本约束）
+  forbidden_panics:
+    - '.unwrap()'
+    - '.expect('
+    - 'panic!('
+    - 'unreachable!('
+  logging_lib: tracing
+  forbidden_print: 'println!'                    # 单模式限制：dbg!/eprintln! 由 coding-rule §3 文本约束
+  test_dir: src-tauri/tests                      # Rust 集成测试归口；单元测试内联 #[cfg(test)]（惯例外）
+  test_markers:
+    - '#[test]'
+    - '#[tokio::test]'
+    - 'describe('
+    - 'it('
+    - 'test('
+  module_registration: 'pub mod'
+  contract_identifier_pattern: ''                # 暂无稳定标识符模式；契约同步走 diff 基判定 + /facai-contract 语义更新
+  extra_redlines:                                # init 第 3c 步用户补充
+    - 禁止在源码任何位置硬编码 SQL 语句（智能体运行时动态生成的 SQL 不受此限，见 domain-extra-rule.md §5）
+    - 公开 API / 复杂逻辑必须有中文文档注释（Rust 用 ///，TS 用 JSDoc）
+
+# ════════════════════════════════════════════
+# 领域规则检测项（init 第 3b 步生成）
+# domain-extra-rule.md 中可静态检测的条目转为此处检测项
+# 注：目标目录随脚手架建立后生效；目录不存在时视为无新代码（PASS）
+# ════════════════════════════════════════════
+domain_checks:
+  # ── 红线 1：数据接入统一走 data ──
+  - desc: 'agent 模块禁止直接建立数据源连接/解析数据文件（须走 data）'
+    pattern: 'Connection::open|Pool::connect|calamine::|csv::Reader|postgres::|mysql::|tiberius::'
+    target: 'src-tauri/src/agent'
+    level: 'FAIL'
+  - desc: 'analysis 模块禁止直接建立数据源连接/解析数据文件（须走 data）'
+    pattern: 'Connection::open|Pool::connect|calamine::|csv::Reader|postgres::|mysql::|tiberius::'
+    target: 'src-tauri/src/analysis'
+    level: 'FAIL'
+  - desc: 'ext 模块禁止直接建立数据源连接/解析数据文件（须走 data）'
+    pattern: 'Connection::open|Pool::connect|calamine::|csv::Reader|postgres::|mysql::|tiberius::'
+    target: 'src-tauri/src/ext'
+    level: 'FAIL'
+  - desc: 'app 模块禁止直接建立数据源连接/解析数据文件（须走 data）'
+    pattern: 'Connection::open|Pool::connect|calamine::|csv::Reader|postgres::|mysql::|tiberius::'
+    target: 'src-tauri/src/app'
+    level: 'FAIL'
+  # ── 红线 2：store 不碰用户分析数据 ──
+  - desc: 'store 模块禁止引入用户分析数据解析器/外部数据驱动'
+    pattern: 'calamine::|csv::Reader|postgres::|mysql::|tiberius::'
+    target: 'src-tauri/src/store'
+    level: 'WARN'
+  # ── 红线 3：前端 IPC 调用归口 lib 层 ──
+  - desc: '前端 components 禁止直接调用 Tauri IPC（须经 lib 封装）'
+    pattern: 'invoke\(|@tauri-apps/api'
+    target: 'src/components'
+    level: 'FAIL'
+  - desc: '前端 pages 禁止直接调用 Tauri IPC（须经 lib 封装）'
+    pattern: 'invoke\(|@tauri-apps/api'
+    target: 'src/pages'
+    level: 'FAIL'
+  - desc: '前端 hooks 禁止直接调用 Tauri IPC（须经 lib 封装）'
+    pattern: 'invoke\(|@tauri-apps/api'
+    target: 'src/hooks'
+    level: 'FAIL'
+  - desc: '前端 stores 禁止直接调用 Tauri IPC（须经 lib 封装）'
+    pattern: 'invoke\(|@tauri-apps/api'
+    target: 'src/stores'
+    level: 'FAIL'
+  # ── 红线 4：密钥不落源码 ──
+  - desc: 'Rust 源码禁止硬编码 API key / 密码等敏感信息'
+    pattern: '(?i)(api[_-]?key|secret|password)\s*[:=]\s*["''][^"'']{8,}'
+    target: 'src-tauri/src'
+    level: 'WARN'
+  - desc: '前端源码禁止硬编码 API key / 密码等敏感信息'
+    pattern: '(?i)(api[_-]?key|secret|password)\s*[:=]\s*["''][^"'']{8,}'
+    target: 'src'
+    level: 'WARN'
+  # ── 红线 5：禁止硬编码 SQL（运行时动态生成除外，见 domain-extra-rule.md §5）──
+  - desc: 'Rust 源码禁止硬编码 SQL 字符串（ORM 构建器替代；运行时动态生成不算）'
+    pattern: '(?i)(SELECT\s+\w+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)'
+    target: 'src-tauri/src'
+    level: 'WARN'
+  - desc: '前端源码禁止硬编码 SQL 字符串'
+    pattern: '(?i)(SELECT\s+\w+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)'
+    target: 'src'
+    level: 'WARN'
+
+# ════════════════════════════════════════════
+# 自检检测项开关（init 第 5 步生成，可调整）
+# ════════════════════════════════════════════
+checks:
+  dependency_direction:
+    enabled: true
+    level: FAIL
+  import_style:
+    enabled: true
+    level: WARN
+  error_handling:
+    enabled: true
+    level: WARN
+  # 双栈测试策略均为惯例外置：Rust 单测内联 #[cfg(test)]、前端 *.test.ts 同目录共存，
+  # 「散落测试」静态判定会产生大量误报，故禁用；测试归口靠 test-rule.md 文本约束 + test_coverage
+  test_colocation:
+    enabled: false
+    level: FAIL
+  test_coverage:
+    enabled: true
+    level: WARN
+  contract_sync:
+    enabled: true
+    auto_patch: true
+  compile:
+    enabled: true
+    level: FAIL
+
+# ════════════════════════════════════════════
+# 契约映射（init 第 4 步生成）
+# 源码路径 → 契约文件
+# ════════════════════════════════════════════
+spec_mapping:
+  - source: 'src-tauri/src/agent/'
+    contract: 'spec/agent-contract.md'
+    desc: 'agent 智能体核心行为'
+  - source: 'src-tauri/src/data/'
+    contract: 'spec/data-contract.md'
+    desc: 'data 数据接入行为'
+  - source: 'src-tauri/src/analysis/'
+    contract: 'spec/analysis-contract.md'
+    desc: 'analysis 统计分析行为'
+  - source: 'src-tauri/src/store/'
+    contract: 'spec/store-contract.md'
+    desc: 'store 自有数据持久化行为'
+  - source: 'src-tauri/src/ext/'
+    contract: 'spec/ext-contract.md'
+    desc: 'ext MCP/Skill 扩展行为'
