@@ -10,11 +10,16 @@
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "fac-data",
-        "width": 800,
-        "height": 600
+        "title": "Fac AI (Data)",
+        "width": 1200,
+        "height": 900,
+        "devtools": true,
+        "transparent": true,
+        "decorations": false,
+        "shadow": false
       }
     ],
     "security": {
