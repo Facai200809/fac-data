@@ -31,4 +31,4 @@ dist-ssr
 /gen/schemas
 
 # fac-data 项目
-去定制化方案.md
+src-tauri/gen/
