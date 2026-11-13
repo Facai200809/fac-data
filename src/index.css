@@ -154,3 +154,10 @@
     @apply font-sans;
     }
 }
+
+/* 主题切换圆形扩散（View Transitions API）：关闭默认交叉淡入，只保留 clip-path 揭示动画 */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}

@@ -1,21 +1,20 @@
 /* ═══════════ 玻璃卡片：浮雕质感 ═══════════
-   设计原则：不用大范围弥散阴影（透明窗口上会变成半透明黑圈），
-   而是「顶部内嵌高光 + 小范围紧贴落影」构成浮雕立体感，
-   颜色取自主题 token，明暗色模式自适应。 */
+   ⚠️ 已停用：毛玻璃改由原生 windowEffects 提供（tauri.conf.json），CSS backdrop-filter
+   在 WKWebView 透明窗口上失稳（主题切换/窗口切换后失效），故整体注释保留以便回退。
+   回退方式：取消下方注释，并把 index.tsx RootLayout 的容器 className 恢复为
+   `${styles.card}`、tauri.conf.json 去掉 windowEffects/shadow。 */
 
-.card {
+/* .card {
   background-color: color-mix(in oklab, var(--background) 72%, transparent);
   backdrop-filter: blur(100px);
   -webkit-backdrop-filter: blur(100px);
   border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
   box-shadow:
-    /* 受光面：顶缘一条细高光（浮雕的核心） */
     inset 0 1px 0 color-mix(in oklab, var(--background) 85%, transparent),
-    /* 落影：浅而实，紧贴边缘，小范围 */
     0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent),
     0 3px 8px color-mix(in oklab, var(--foreground) 8%, transparent),
     0 6px 16px color-mix(in oklab, var(--foreground) 5%, transparent);
-}
+} */
 
 /* ═══════════ 对角线渐变光晕 ═══════════
    conic 渐变的色带沿圆周分布（垂直于半径方向发散）：

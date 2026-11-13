@@ -19,7 +19,11 @@
         "devtools": true,
         "transparent": true,
         "decorations": false,
-        "shadow": false
+        "shadow": false,
+        "windowEffects": {
+          "effects": ["underWindowBackground"],
+          "radius": 16.0
+        }
       }
     ],
     "security": {

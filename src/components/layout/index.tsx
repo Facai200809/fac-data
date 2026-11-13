@@ -4,13 +4,21 @@
  *   卡片内：极光光晕层 → 侧边菜单 / 顶栏（拖拽区）/ 内容出口
  * 菜单由 routes.tsx 的配置驱动（与路由树同源）。
  */
-import { NavLink, Outlet } from "react-router";
-import { Minus, Square, X } from "lucide-react";
+import { NavLink, Outlet, useNavigate } from "react-router";
+import { Moon, Minus, Plus, Settings, Sun, SunMoon, X, Bot } from "lucide-react";
 
-import { appRoutes, type AppRoute } from "@/router/routes";
+import { Button } from "@/components/ui/button";
+import { type AppRoute } from "@/router/routes";
+import { useSystemStore, type ThemeMode } from "@/stores/system";
 import { cn } from "@/lib/utils";
+import { toggleThemeWithTransition } from "@/lib/theme";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow } from "@/lib/window";
 import styles from "./index.module.css";
+import LogoLight from "@/assets/svgs/white-full-text-logo.svg";
+import LogoDark from "@/assets/svgs/black-full-text-logo.svg";
+import { useResolvedTheme } from "@/hooks/use-resolved-theme";
+
+
 
 function MenuList({ routes, depth = 0 }: { routes: AppRoute[]; depth?: number }) {
   return (
@@ -58,59 +66,157 @@ function MenuList({ routes, depth = 0 }: { routes: AppRoute[]; depth?: number })
 }
 
 function WindowControls() {
-  const btn =
-    "flex h-10 w-11 items-center justify-center text-foreground/60 hover:bg-accent/50 hover:text-foreground";
+  // macOS 红绿灯：彩色圆点 + 悬停浮现符号（_macOS 惯例左起：关/最小化/最大化）
+  const icon =
+    "size-2.5 text-black/60 opacity-0 transition-opacity group-hover:opacity-100";
   return (
-    <div className="flex">
-      <button type="button" aria-label="最小化" className={btn} onClick={minimizeWindow}>
-        <Minus className="size-4" />
-      </button>
-      <button type="button" aria-label="最大化" className={btn} onClick={toggleMaximizeWindow}>
-        <Square className="size-3" />
-      </button>
-      <button
-        type="button"
+    <div className="flex items-center gap-2">
+      <Button
+        size="icon-xs"
+        className="group size-4 rounded-full bg-[#ff5f57] hover:bg-[#e0443e]"
         aria-label="关闭"
-        className={`${btn} hover:bg-destructive hover:text-destructive-foreground`}
         onClick={closeWindow}
       >
-        <X className="size-4" />
-      </button>
+        <X className={icon} />
+      </Button>
+      <Button
+        size="icon-xs"
+        className="group size-4 rounded-full bg-[#febc2e] hover:bg-[#e5a722]"
+        aria-label="最小化"
+        onClick={minimizeWindow}
+      >
+        <Minus className={icon} />
+      </Button>
+      <Button
+        size="icon-xs"
+        className="group size-4 rounded-full bg-[#28c840] hover:bg-[#1fab33]"
+        aria-label="最大化"
+        onClick={toggleMaximizeWindow}
+      >
+        <Plus className={icon} />
+      </Button>
     </div>
   );
 }
 
+/** 主题循环顺序：auto → light → dark（ADR-005） */
+const THEME_CYCLE: Record<ThemeMode, ThemeMode> = {
+  auto: "light",
+  light: "dark",
+  dark: "auto",
+};
+
+const THEME_META: Record<ThemeMode, { icon: typeof Sun; label: string }> = {
+  auto: { icon: SunMoon, label: "跟随系统" },
+  light: { icon: Sun, label: "浅色模式" },
+  dark: { icon: Moon, label: "深色模式" },
+};
+
+const ThemeToggleButton = () => {
+  const theme = useSystemStore((s) => s.theme);
+  const setTheme = useSystemStore((s) => s.setTheme);
+  const { icon: Icon, label } = THEME_META[theme];
+  return (
+    <Button
+      size="icon"
+      variant={"ghost"}
+      title={`主题：${label}（点击切换）`}
+      aria-label={`主题：${label}`}
+      onClick={() => {
+        const next = THEME_CYCLE[theme];
+        void toggleThemeWithTransition(() => setTheme(next));
+      }}
+    >
+      <Icon />
+    </Button>
+  );
+};
+
+const TopToolBar = () => {
+  const nav = useNavigate();
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <Button
+        size="icon"
+        variant={"ghost"}
+      >
+        <Bot />
+      </Button>
+      <ThemeToggleButton />
+      <Button
+        size="icon"
+        variant={"ghost"}
+        title="设置"
+        aria-label="设置"
+        onClick={() => nav("/settings")}
+      >
+        <Settings />
+      </Button>
+    </div>
+  )
+};
+
+
+const Sidebar = () => {
+
+  const BottomTab = () => {
+
+    return <div className="flex gap-2">
+
+    </div>
+  };
+
+  const resolvedTheme = useResolvedTheme(); // "dark" | "light"，auto 已解析
+
+  return (
+    <aside className="p-4 relative z-10 flex w-56 shrink-0 flex-col justify-between">
+      <div></div>
+      <div className="flex flex-col gap-2">
+        {/* 功能导航，类似APP底部导航栏 */}
+        {/* Fac-ai 图标 */}
+        <div className="rounded h-8 flex items-center justify-center" style={{  width: '100%', background: 'var(--color-primary)' }}>
+          <img
+            src={resolvedTheme === "light" ? LogoLight : LogoDark}
+            alt="Fac-ai"
+            className="h-8"
+          />
+        </div>
+
+      </div>
+    </aside>
+  );
+};
+
 export function RootLayout() {
   return (
-    /* 外层透明留边：让卡片的圆角与投影悬浮在窗口内、透出桌面 */
-    <div className="h-screen overflow-hidden p-1">
-      {/* 玻璃卡片：浮雕阴影（高光 + 紧贴落影），视觉效果在 index.module.css */}
-      <div
-        className={`relative flex h-full overflow-hidden rounded-2xl ${styles.card}`}
-      >
+    /* 窗口即卡片（ADR-005 后续调整）：原生磨砂 + 系统阴影由 tauri.conf.json
+       windowEffects/shadow 提供，圆角由 windowEffects.radius（16px）与 rounded-2xl 对齐 */
+    <div className="h-screen overflow-hidden">
+      {/* 内容容器：rounded-2xl 保证网页层背景不溢出原生圆角 */}
+      <div className="relative flex flex-col h-full overflow-hidden rounded-2xl">
         {/* 对角线渐变光晕层：亮斑沿周长缓慢旋转 */}
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div className={styles.auroraLayer} />
         </div>
 
-        {/* 侧边菜单 */}
-        <aside className="relative z-10 flex w-56 shrink-0 flex-col border-r border-border/50">
-          <div className="px-4 py-3 text-sm font-semibold tracking-wide">fac-data</div>
-          <nav className="flex-1 overflow-y-auto px-2 pb-4">
-            <MenuList routes={appRoutes} />
-          </nav>
-        </aside>
+        {/* 无边框窗口：顶栏即拖拽区（data-tauri-drag-region），右侧为窗口控制 */}
+        <header
+          data-tauri-drag-region
+          className="flex h-10 shrink-0 items-center justify-between p-2"
+        >
+          <WindowControls />
+          <TopToolBar />
+        </header>
 
-        <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-          {/* 无边框窗口：顶栏即拖拽区（data-tauri-drag-region），右侧为窗口控制 */}
-          <header
-            data-tauri-drag-region
-            className="flex h-10 shrink-0 items-center justify-end border-b border-border/50"
-          >
-            <WindowControls />
-          </header>
-          <main className="min-h-0 flex-1 overflow-y-auto p-6">
-            <Outlet />
+
+
+        <div className="relative z-10 flex min-w-0 flex-1 flex-row">
+          {/* 侧边菜单 */}
+          <Sidebar />
+          <main className="min-h-0 flex-1 overflow-y-auto pr-4 pb-4">
+            <div className="w-full bg-background h-full rounded-lg p-4">
+              <Outlet />
+            </div>
           </main>
         </div>
       </div>

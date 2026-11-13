@@ -12,6 +12,7 @@
 | 002 | 数据存储双轨策略 | Accepted | 2026-11-13 | ORM+SQLite 只管自有数据，用户分析数据直连 |
 | 003 | 双栈技术架构 | Accepted | 2026-11-13 | Tauri2+React19 前端，Rust 七模块分层后端 |
 | 004 | 整体视觉方案 | Accepted | 2026-11-13 | 透明窗口+玻璃卡片+流光，双面主题 |
+| 005 | 引入 Zustand 状态管理 | Accepted | 2026-11-13 | Zustand 收口全局状态，一期仅 system.theme |
 
 ## 决策状态说明
 
