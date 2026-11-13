@@ -2,12 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* 项目主字体：Oxanium ExtraLight（本地打包，离线可用）
-   注：该文件仅含 ExtraLight(200) 字重，其余字重由浏览器合成 */
+/* 项目主字体：Oxanium 可变字体（wght 200–800 全字重真实字形，本地打包，离线可用）
+   注：中文无字形，回退到 Glow Sans SC */
 @font-face {
     font-family: "Oxanium";
-    src: url("./assets/fonts/oxanium-extralight.woff2") format("woff2");
-    font-weight: 100 900;
+    src: url("./assets/fonts/oxanium-variable.woff2") format("woff2");
+    font-weight: 200 800;
     font-display: swap;
 }
 
@@ -108,37 +108,39 @@
 }
 
 .dark {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    /* Gruvbox 系：主前景 #EBDBB2，次级文本 #928374，骨架取 bg0/bg1/gray */
+    --background: #282828;
+    --foreground: #EBDBB2;
+    --card: #3c3836;
+    --card-foreground: #EBDBB2;
+    --popover: #3c3836;
+    --popover-foreground: #EBDBB2;
+    --primary: #EBDBB2;
+    --primary-foreground: #282828;
+    --secondary: #3c3836;
+    --secondary-foreground: #EBDBB2;
+    --muted: #3c3836;
+    --muted-foreground: #928374;
+    --accent: #3c3836;
+    --accent-foreground: #EBDBB2;
+    --destructive: #fb4934;
+    --border: #3c3836;
+    --input: #3c3836;
+    --ring: #928374;
+    /* 图表色：gruvbox 蓝/青/黄/紫/橙 */
+    --chart-1: #83a598;
+    --chart-2: #8ec07c;
+    --chart-3: #fabd2f;
+    --chart-4: #d3869b;
+    --chart-5: #fe8019;
+    --sidebar: #3c3836;
+    --sidebar-foreground: #EBDBB2;
+    --sidebar-primary: #EBDBB2;
+    --sidebar-primary-foreground: #282828;
+    --sidebar-accent: #3c3836;
+    --sidebar-accent-foreground: #EBDBB2;
+    --sidebar-border: #3c3836;
+    --sidebar-ring: #928374;
 }
 
 @layer base {
@@ -146,7 +148,7 @@
     @apply border-border outline-ring/50;
     }
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
     }
   html {
     @apply font-sans;

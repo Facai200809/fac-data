@@ -1,0 +1,68 @@
+/* ═══════════ 玻璃卡片：浮雕质感 ═══════════
+   设计原则：不用大范围弥散阴影（透明窗口上会变成半透明黑圈），
+   而是「顶部内嵌高光 + 小范围紧贴落影」构成浮雕立体感，
+   颜色取自主题 token，明暗色模式自适应。 */
+
+.card {
+  background-color: color-mix(in oklab, var(--background) 72%, transparent);
+  backdrop-filter: blur(100px);
+  -webkit-backdrop-filter: blur(100px);
+  border: 1px solid color-mix(in oklab, var(--foreground) 8%, transparent);
+  box-shadow:
+    /* 受光面：顶缘一条细高光（浮雕的核心） */
+    inset 0 1px 0 color-mix(in oklab, var(--background) 85%, transparent),
+    /* 落影：浅而实，紧贴边缘，小范围 */
+    0 1px 2px color-mix(in oklab, var(--foreground) 12%, transparent),
+    0 3px 8px color-mix(in oklab, var(--foreground) 8%, transparent),
+    0 6px 16px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+/* ═══════════ 对角线渐变光晕 ═══════════
+   conic 渐变的色带沿圆周分布（垂直于半径方向发散）：
+   对角线两端（左下 225° / 右上 45°）是对比稍强的冷暖亮斑，
+   中间夹薄荷/薰衣草淡彩过渡；整层绕卡片中心缓慢旋转 = 光晕沿周长移动。
+   淡彩低饱和；深色模式经 :global(.dark) 覆盖为暗底柔光。 */
+
+.auroraLayer {
+  position: absolute;
+  inset: -60%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    oklch(0.85 0.055 250 / 0.45) 28deg,
+    oklch(0.82 0.07 260 / 0.55) 45deg,
+    transparent 72deg,
+    oklch(0.9 0.04 180 / 0.32) 130deg,
+    transparent 162deg,
+    oklch(0.88 0.055 45 / 0.45) 205deg,
+    oklch(0.85 0.07 35 / 0.55) 225deg,
+    transparent 252deg,
+    oklch(0.88 0.04 300 / 0.32) 318deg,
+    transparent 340deg
+  );
+  filter: blur(80px);
+  will-change: transform;
+  animation: spin 70s linear infinite;
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+/* 深色模式：暗底柔光，保持"淡"的观感 */
+:global(.dark) .auroraLayer {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    oklch(0.4 0.045 250 / 0.4) 28deg,
+    oklch(0.36 0.06 260 / 0.5) 45deg,
+    transparent 72deg,
+    oklch(0.4 0.04 180 / 0.3) 130deg,
+    transparent 162deg,
+    oklch(0.42 0.05 45 / 0.4) 205deg,
+    oklch(0.38 0.06 35 / 0.5) 225deg,
+    transparent 252deg,
+    oklch(0.4 0.04 300 / 0.3) 318deg,
+    transparent 340deg
+  );
+}

@@ -1,0 +1,6 @@
+/* 透明窗口基座：窗口本身 transparent（tauri.conf），DOM 侧全部透出桌面 */
+html,
+body,
+#root {
+  background-color: transparent;
+}

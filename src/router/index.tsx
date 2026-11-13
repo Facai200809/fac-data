@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router";
 
 import { appRoutes, type AppRoute } from "./routes";
-import { RootLayout } from "@/components/layout/RootLayout";
+import { RootLayout } from "@/components/layout";
 
 function renderRouteTree(nodes: AppRoute[]): ReactNode[] {
   return nodes.map((node) => {
