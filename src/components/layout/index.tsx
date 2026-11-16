@@ -4,66 +4,18 @@
  *   卡片内：极光光晕层 → 侧边菜单 / 顶栏（拖拽区）/ 内容出口
  * 菜单由 routes.tsx 的配置驱动（与路由树同源）。
  */
-import { NavLink, Outlet, useNavigate } from "react-router";
+import { Outlet, useNavigate } from "react-router";
 import { Moon, Minus, Plus, Settings, Sun, SunMoon, X, Bot } from "lucide-react";
-
 import { Button } from "@/components/ui/button";
-import { type AppRoute } from "@/router/routes";
 import { useSystemStore, type ThemeMode } from "@/stores/system";
-import { cn } from "@/lib/utils";
 import { toggleThemeWithTransition } from "@/lib/theme";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow } from "@/lib/window";
 import styles from "./index.module.css";
 import LogoLight from "@/assets/svgs/white-full-text-logo.svg";
 import LogoDark from "@/assets/svgs/black-full-text-logo.svg";
 import { useResolvedTheme } from "@/hooks/use-resolved-theme";
+import { AppDock } from "./app-dock";
 
-
-
-function MenuList({ routes, depth = 0 }: { routes: AppRoute[]; depth?: number }) {
-  return (
-    <>
-      {routes
-        .filter((r) => !r.hidden)
-        .map((route) => {
-          const Icon = route.icon;
-
-          // 分组：渲染标题 + 递归子项
-          if (route.children?.length) {
-            return (
-              <div key={route.path} className="mt-4 first:mt-1">
-                <div className="flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-muted-foreground">
-                  {Icon ? <Icon className="size-3.5" /> : null}
-                  {route.title}
-                </div>
-                <MenuList routes={route.children} depth={depth + 1} />
-              </div>
-            );
-          }
-
-          // 叶子：可点击菜单项
-          return (
-            <NavLink
-              key={route.path}
-              to={route.path}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors",
-                  depth > 0 && "pl-7",
-                  isActive
-                    ? "bg-accent/70 font-medium text-accent-foreground"
-                    : "text-foreground/70 hover:bg-accent/40",
-                )
-              }
-            >
-              {Icon ? <Icon className="size-4 shrink-0" /> : null}
-              <span>{route.title}</span>
-            </NavLink>
-          );
-        })}
-    </>
-  );
-}
 
 function WindowControls() {
   // macOS 红绿灯：彩色圆点 + 悬停浮现符号（_macOS 惯例左起：关/最小化/最大化）
@@ -158,23 +110,14 @@ const TopToolBar = () => {
 
 
 const Sidebar = () => {
-
-  const BottomTab = () => {
-
-    return <div className="flex gap-2">
-
-    </div>
-  };
-
   const resolvedTheme = useResolvedTheme(); // "dark" | "light"，auto 已解析
 
   return (
     <aside className="p-4 relative z-10 flex w-56 shrink-0 flex-col justify-between">
-      <div></div>
+
       <div className="flex flex-col gap-2">
-        {/* 功能导航，类似APP底部导航栏 */}
         {/* Fac-ai 图标 */}
-        <div className="rounded h-8 flex items-center justify-center" style={{  width: '100%', background: 'var(--color-primary)' }}>
+        <div className="rounded-lg h-8 flex items-center justify-center" style={{ width: '100%', background: 'var(--color-primary)' }}>
           <img
             src={resolvedTheme === "light" ? LogoLight : LogoDark}
             alt="Fac-ai"
@@ -182,7 +125,11 @@ const Sidebar = () => {
           />
         </div>
 
+        {/* 具体内容 */}
+
       </div>
+      {/* 功能导航，类似APP底部导航栏 */}
+      <AppDock />
     </aside>
   );
 };
