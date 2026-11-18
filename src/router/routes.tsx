@@ -20,10 +20,12 @@ import {
   Cable,
   FileSearch,
   FileText,
+  MessageSquare,
   Settings,
 } from "lucide-react";
 
 import DashboardPage from "@/pages/dashboard";
+import ChatPage from "@/pages/chat";
 import DataImportPage from "@/pages/data/import";
 import ConnectionsPage from "@/pages/data/connections";
 import AnalysisPage from "@/pages/analysis";
@@ -46,6 +48,14 @@ export interface AppRoute {
 }
 
 export const appRoutes: AppRoute[] = [
+  {
+    // 对话入口在 app-dock（不走菜单），导航入口为 dock 的对话按钮
+    path: "/chat",
+    title: "对话",
+    icon: MessageSquare,
+    hidden: true,
+    element: <ChatPage />,
+  },
   {
     path: "/dashboard",
     title: "工作台",

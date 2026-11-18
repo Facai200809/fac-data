@@ -9,11 +9,31 @@ pub mod ext;
 pub mod shared;
 pub mod store;
 
+use tauri::Manager;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            // 阻塞等待一次性初始化（启动期）：建库 + 迁移 + 注入全局连接
+            let app_data_dir = app.path().app_data_dir()?;
+            let db = tauri::async_runtime::block_on(store::init(&app_data_dir))?;
+            app.manage(db);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app::project_list,
+            app::project_create,
+            app::project_update,
+            app::project_delete,
+            app::conversation_list,
+            app::conversation_create,
+            app::conversation_delete,
+            app::message_list,
+            app::message_append,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

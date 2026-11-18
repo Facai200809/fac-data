@@ -1,0 +1,16 @@
+// store/migration：表结构变更唯一入口（红线 §6）。
+// 职责：聚合全部迁移版本并维护 seaql_migrations 版本表，随应用启动执行。
+
+pub mod m0001_init;
+
+use sea_orm_migration::prelude::*;
+
+/// 迁移聚合器：sea-orm 提供的 MigratorTrait 负责版本比对与顺序执行
+pub struct Migrator;
+
+#[async_trait::async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(m0001_init::Migration)]
+    }
+}

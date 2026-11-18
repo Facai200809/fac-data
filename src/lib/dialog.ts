@@ -1,0 +1,12 @@
+/**
+ * 文件夹/文件选择 —— IPC 归口层。
+ * 按领域红线：前端只有本层允许直接调用 Tauri API，
+ * 组件/页面一律 import 这里的函数。
+ */
+import { open } from "@tauri-apps/plugin-dialog";
+
+/** 打开系统文件夹选择器，返回所选文件夹绝对路径；取消返回 null */
+export async function pickFolder(title = "选择文件夹"): Promise<string | null> {
+  const selected = await open({ directory: true, multiple: false, title });
+  return typeof selected === "string" ? selected : null;
+}

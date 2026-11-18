@@ -4,7 +4,8 @@
  *   卡片内：极光光晕层 → 侧边菜单 / 顶栏（拖拽区）/ 内容出口
  * 菜单由 routes.tsx 的配置驱动（与路由树同源）。
  */
-import { Outlet, useNavigate } from "react-router";
+import { useState } from "react";
+import { Outlet, useLocation, useNavigate } from "react-router";
 import { Moon, Minus, Plus, Settings, Sun, SunMoon, X, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSystemStore, type ThemeMode } from "@/stores/system";
@@ -14,13 +15,14 @@ import styles from "./index.module.css";
 import LogoLight from "@/assets/svgs/white-full-text-logo.svg";
 import LogoDark from "@/assets/svgs/black-full-text-logo.svg";
 import { useResolvedTheme } from "@/hooks/use-resolved-theme";
-import { AppDock } from "./app-dock";
+import { Sidebar, modeFromPath } from "./aside/aside";
 
 
 function WindowControls() {
   // macOS 红绿灯：彩色圆点 + 悬停浮现符号（_macOS 惯例左起：关/最小化/最大化）
   const icon =
     "size-2.5 text-black/60 opacity-0 transition-opacity group-hover:opacity-100";
+  const resolvedTheme = useResolvedTheme(); // "dark" | "light"，auto 已解析
   return (
     <div className="flex items-center gap-2">
       <Button
@@ -47,6 +49,15 @@ function WindowControls() {
       >
         <Plus className={icon} />
       </Button>
+      {/* Fac-ai 图标 */}
+      <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-muted-foreground/30" />
+      <div className="rounded h-4 flex items-center justify-center" style={{ width: '100%', background: 'var(--color-primary)' }}>
+        <img
+          src={resolvedTheme === "light" ? LogoLight : LogoDark}
+          alt="Fac-ai"
+          className="h-4"
+        />
+      </div>
     </div>
   );
 }
@@ -71,6 +82,7 @@ const ThemeToggleButton = () => {
   return (
     <Button
       size="icon"
+      className="rounded-full"
       variant={"ghost"}
       title={`主题：${label}（点击切换）`}
       aria-label={`主题：${label}`}
@@ -90,6 +102,7 @@ const TopToolBar = () => {
     <div className="flex items-center justify-end gap-2">
       <Button
         size="icon"
+        className="rounded-full"
         variant={"ghost"}
       >
         <Bot />
@@ -97,6 +110,7 @@ const TopToolBar = () => {
       <ThemeToggleButton />
       <Button
         size="icon"
+        className="rounded-full"
         variant={"ghost"}
         title="设置"
         aria-label="设置"
@@ -104,37 +118,18 @@ const TopToolBar = () => {
       >
         <Settings />
       </Button>
+      
     </div>
   )
 };
 
 
-const Sidebar = () => {
-  const resolvedTheme = useResolvedTheme(); // "dark" | "light"，auto 已解析
-
-  return (
-    <aside className="p-4 relative z-10 flex w-56 shrink-0 flex-col justify-between">
-
-      <div className="flex flex-col gap-2">
-        {/* Fac-ai 图标 */}
-        <div className="rounded-lg h-8 flex items-center justify-center" style={{ width: '100%', background: 'var(--color-primary)' }}>
-          <img
-            src={resolvedTheme === "light" ? LogoLight : LogoDark}
-            alt="Fac-ai"
-            className="h-8"
-          />
-        </div>
-
-        {/* 具体内容 */}
-
-      </div>
-      {/* 功能导航，类似APP底部导航栏 */}
-      <AppDock />
-    </aside>
-  );
-};
-
 export function RootLayout() {
+  // 侧栏收起态：false = 常驻，true = 左缘热区 + 悬停抽屉
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // dock 选中态由当前路由反推，保证与 URL 一致（/settings 等页面无选中项）
+  const mode = modeFromPath(useLocation().pathname);
+
   return (
     /* 窗口即卡片（ADR-005 后续调整）：原生磨砂 + 系统阴影由 tauri.conf.json
        windowEffects/shadow 提供，圆角由 windowEffects.radius（16px）与 rounded-2xl 对齐 */
@@ -155,11 +150,9 @@ export function RootLayout() {
           <TopToolBar />
         </header>
 
-
-
         <div className="relative z-10 flex min-w-0 flex-1 flex-row">
-          {/* 侧边菜单 */}
-          <Sidebar />
+          {/* 侧边菜单：常驻 或 收起后的悬停抽屉 */}
+          <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} mode={mode} />
           <main className="min-h-0 flex-1 overflow-y-auto pr-4 pb-4">
             <div className="w-full bg-background h-full rounded-lg p-4">
               <Outlet />
