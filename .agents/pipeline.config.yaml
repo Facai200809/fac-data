@@ -84,6 +84,7 @@ rules:
   contract_identifier_pattern: ''                # 暂无稳定标识符模式；契约同步走 diff 基判定 + /facai-contract 语义更新
   extra_redlines:                                # init 第 3c 步用户补充
     - 禁止在源码任何位置硬编码 SQL 语句（智能体运行时动态生成的 SQL 不受此限，见 domain-extra-rule.md §5）
+    - 表结构变更一律走 SeaORM migration，禁止手写 SQL DDL（见 domain-extra-rule.md §6）
     - 公开 API / 复杂逻辑必须有中文文档注释（Rust 用 ///，TS 用 JSDoc）
 
 # ════════════════════════════════════════════
@@ -149,6 +150,35 @@ domain_checks:
     pattern: '(?i)(SELECT\s+\w+.+\s+FROM|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM)'
     target: 'src'
     level: 'WARN'
+  # ── 红线 6：表结构变更只走 migration（DDL 仅允许出现在 store/migration，见 domain-extra-rule.md §6）──
+  - desc: 'app 模块禁止硬编码 SQL DDL（建表/表结构变更只走 SeaORM migration）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/app'
+    level: 'FAIL'
+  - desc: 'agent 模块禁止硬编码 SQL DDL（建表/表结构变更只走 SeaORM migration）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/agent'
+    level: 'FAIL'
+  - desc: 'data 模块禁止硬编码 SQL DDL（建表/表结构变更只走 SeaORM migration）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/data'
+    level: 'FAIL'
+  - desc: 'analysis 模块禁止硬编码 SQL DDL（建表/表结构变更只走 SeaORM migration）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/analysis'
+    level: 'FAIL'
+  - desc: 'ext 模块禁止硬编码 SQL DDL（建表/表结构变更只走 SeaORM migration）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/ext'
+    level: 'FAIL'
+  - desc: 'shared 模块禁止硬编码 SQL DDL（建表/表结构变更只走 SeaORM migration）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/shared'
+    level: 'FAIL'
+  - desc: 'store 实体层禁止硬编码 SQL DDL（migration 目录除外）'
+    pattern: '(?i)(CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|TRUNCATE\s+TABLE|CREATE\s+INDEX|DROP\s+INDEX)'
+    target: 'src-tauri/src/store/entities'
+    level: 'FAIL'
 
 # ════════════════════════════════════════════
 # 自检检测项开关（init 第 5 步生成，可调整）

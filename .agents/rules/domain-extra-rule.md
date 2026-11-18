@@ -57,6 +57,14 @@ trigger: always_on
 
 **检测方式**：静态检测——源码字符串字面量中出现 SQL 关键字模式即违规（WARN 级，运行时生成逻辑不匹配字符串字面量模式，天然不冲突）。同步至 config `domain_checks`。
 
+### 6. 表结构变更只走 migration（红线）
+
+**规则描述**：`store` 模块 ORM 选型 SeaORM，一切建表与表结构变更（CREATE / ALTER / DROP 等 DDL）**只能通过 migration 迁移文件**（`store/migration/`）提交，随应用启动执行迁移。源码任何位置禁止手写 SQL DDL 字符串执行（字符串字面量中出现 `CREATE TABLE` / `ALTER TABLE` / `DROP TABLE` 等）。
+
+**理由**：migration 是表结构的唯一事实来源，保证端侧升级路径可重复、可回溯；散落的手写 DDL 会造成 schema 漂移，端侧 SQLite 没有 DBA 兜底，必须靠迁移机制约束。
+
+**检测方式**：静态检测——除 `src-tauri/src/store/migration/` 外，Rust 源码中出现 DDL 关键字模式即违规（FAIL）。同步至 config `domain_checks`。
+
 ---
 
 ## 补充指引
