@@ -1,7 +1,7 @@
 # AI 底座设计方案（master loop / builtin tools / 会话模型 / workspace）
 
 > 状态：依据 ADR-006（数据模型）/007（工具体系）/008（master loop）/009（上下文压缩）的实现方案，落地代码走 `/facai-plan` → `/facai-coding`。
-> 决策依据见 `decisions/006-agent-master-loop.md`、`decisions/007-unified-tool-system.md`、`decisions/008-project-conversation-data-model.md`。
+> 决策依据见 `decisions/008-agent-master-loop.md`、`decisions/007-unified-tool-system.md`、`decisions/006-project-conversation-data-model.md`。
 
 ## 1. 总览
 
@@ -40,7 +40,6 @@ src-tauri/src/agent/
 ├── compactor.rs       ← 上下文压缩执行器：阈值判定 + LLM 总结压缩 + checkpointer 对接
 ├── message.rs      ← 循环上下文消息类型（与 genai 类型互转）
 ├── provider.rs     ← genai 薄封装：配置 → ChatOptions/ChatRequest，流式转发
-├── tool.rs         ← Tool trait + ToolDesc（name/description/JSON Schema/execute）
 ├── registry.rs     ← 工具注册表：按场景装配子集
 └── tools/
     ├── mod.rs      ← builtin 基础包入口（默认工具清单）
@@ -50,7 +49,7 @@ src-tauri/src/agent/
     └── ack_tools.rs      ← ack 执行组：workspace 文件读写 + JS/Python 沙箱脚本（白名单库）
 ```
 
-依赖核对（符合 ARCHITECTURE.md 白名单）：`agent → genai(外部 crate) / data / analysis / store / ext / shared`；循环不直接 import 任何具体业务实现，只经 `Tool` trait。
+依赖核对（符合 ARCHITECTURE.md 白名单）：`agent → genai(外部 crate) / data / analysis / store / ext / shared`；`Tool` trait 定义于 `shared/tool.rs`（ext 同构实现同一 trait，见 §3.3）；循环不直接 import 任何具体业务实现，只经 `Tool` trait。
 
 ### 2.2 store 模块（新增三张表）
 
@@ -126,7 +125,11 @@ pub struct ToolCall { pub id: String, pub name: String, pub args: serde_json::Va
 pub struct ToolOutput { pub text: String, pub artifacts: Vec<ArtifactRef> } // artifacts → workspace 文件引用
 ```
 
-### 3.3 工具抽象（agent::tool）
+### 3.3 工具抽象（shared::tool）
+
+> 归属修订（ADR-007 实现期决策）：`Tool` 抽象下沉 `shared`（`shared/tool.rs`）而非 agent 内——
+> 架构白名单规定 ext 只能依赖 shared，而 ADR-007 要求 ext 把 MCP 工具适配成同一个 Tool 抽象，
+> 下沉后 ext 直接实现 trait，零适配层、真同构。
 
 ```rust
 pub struct ToolDesc {
@@ -137,13 +140,12 @@ pub struct ToolDesc {
 
 #[async_trait]
 pub trait Tool: Send + Sync {
-    fn desc(&self) -> ToolDesc;
+    fn desc(&self) -> &ToolDesc;
     async fn execute(&self, ctx: &ToolContext, args: serde_json::Value) -> Result<ToolOutput>;
 }
 
 pub struct ToolContext {
-    pub project: Project,        // 循环所在项目 → workspace 路径
-    pub workspace_dir: PathBuf,
+    pub workspace: PathBuf,      // 项目 workspace 路径（不持 store 实体；master loop 落地后按需扩展）
 }
 ```
 

@@ -22,6 +22,18 @@ pub enum AppError {
     /// 文件系统操作失败（目录创建等）
     #[error("文件系统错误: {0}")]
     Io(String),
+    /// 工具入参不合法（schema 校验失败、未知参数、取值超界）
+    #[error("参数不合法: {0}")]
+    InvalidArgs(String),
+    /// 数据文件解析失败（格式损坏、编码异常、超出大小上限）
+    #[error("数据格式错误: {0}")]
+    DataFormat(String),
+    /// 扩展连接（MCP server 等）通信失败
+    #[error("扩展连接错误: {0}")]
+    Ext(String),
+    /// 其余执行期失败（能力未启用等）
+    #[error("内部错误: {0}")]
+    Internal(String),
 }
 
 impl AppError {
@@ -33,6 +45,10 @@ impl AppError {
             AppError::DuplicatePath(_) => "duplicate_path",
             AppError::InvalidPath(_) => "invalid_path",
             AppError::Io(_) => "io",
+            AppError::InvalidArgs(_) => "invalid_args",
+            AppError::DataFormat(_) => "data_format",
+            AppError::Ext(_) => "ext",
+            AppError::Internal(_) => "internal",
         }
     }
 }
