@@ -13,7 +13,7 @@
 1. 应用自有数据（配置/习惯/偏好）→ ORM（SeaORM）+ SQLite 单文件库
 2. 用户分析数据 → 不经 ORM，由 data 模块按数据源类型直连读取（连接池/解析器各走各路）
 
-配套红线（已写入 domain-extra-rule.md 并纳入自检）：store 模块禁止引入用户分析数据的解析器/驱动；业务代码禁止硬编码 SQL（ORM 构建器替代；智能体运行时动态生成 SQL 豁免）。
+配套红线（已写入 domain-extra-rule.md 并纳入自检）：store 模块禁止引入用户分析数据的解析器/驱动；业务代码禁止硬编码 SQL（ORM 构建器替代；智能体运行时动态生成 SQL 豁免）；**ORM 选型 SeaORM，一切建表与表结构变更只走 migration 迁移，禁止手写 SQL DDL 执行**。
 
 ## 备选方案对比
 
@@ -44,3 +44,5 @@
 | 日期 | 变更 |
 |------|------|
 | 2026-11-13 | 初次建档 |
+| 2026-11-18 | AI 底座立项（ADR-006）：明确自有数据范围包含 project/conversation/messages 三层会话模型，归 store 应用级 SQLite；"工作区内嵌库"（双库）为未来演进方向，现阶段仍单库 |
+| 2026-11-18 | AI 底座修订（用户）：ORM 确认 SeaORM；新增红线——表结构变更一律走 migration，禁手写 SQL DDL（已同步 domain-extra-rule.md §6 与 config 检测项） |

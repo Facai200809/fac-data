@@ -13,6 +13,10 @@
 | 003 | 双栈技术架构 | Accepted | 2026-11-13 | Tauri2+React19 前端，Rust 七模块分层后端 |
 | 004 | 整体视觉方案 | Accepted | 2026-11-13 | 透明窗口+玻璃卡片+流光，双面主题 |
 | 005 | 引入 Zustand 状态管理 | Accepted | 2026-11-13 | Zustand 收口全局状态，一期仅 system.theme |
+| 006 | 会话数据模型与 workspace | Accepted | 2026-11-18 | 三层模型归应用级单库，workspace 只放数据与产物 |
+| 007 | 统一工具体系 | Accepted | 2026-11-18 | 单一 Tool trait，builtin 基础包与 MCP 适配同构 |
+| 008 | 智能体执行架构 | Accepted | 2026-11-18 | 单一 ReAct 主循环 + genai 模型接入 + 事件流推送 |
+| 009 | 上下文自动压缩 | Accepted | 2026-11-18 | 每轮估算 token 超 400k 触发 LLM 总结压缩，检查点落库 |
 
 ## 决策状态说明
 
