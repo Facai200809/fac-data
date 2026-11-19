@@ -4,7 +4,6 @@
  *   卡片内：极光光晕层 → 侧边菜单 / 顶栏（拖拽区）/ 内容出口
  * 菜单由 routes.tsx 的配置驱动（与路由树同源）。
  */
-import { useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { Moon, Minus, Plus, Settings, Sun, SunMoon, X, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -125,10 +124,13 @@ const TopToolBar = () => {
 
 
 export function RootLayout() {
-  // 侧栏收起态：false = 常驻，true = 左缘热区 + 悬停抽屉
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // 全局侧栏收起开关（system store）：false = 常驻，true = 左缘热区 + 悬停抽屉；
+  // 设置页等自带模块侧栏的页面临时拨为 true，离开时恢复原值
+  const sidebarCollapsed = useSystemStore((s) => s.sidebarCollapsed);
+  const setSidebarCollapsed = useSystemStore((s) => s.setSidebarCollapsed);
+  const pathname = useLocation().pathname;
   // dock 选中态由当前路由反推，保证与 URL 一致（/settings 等页面无选中项）
-  const mode = modeFromPath(useLocation().pathname);
+  const mode = modeFromPath(pathname);
 
   return (
     /* 窗口即卡片（ADR-005 后续调整）：原生磨砂 + 系统阴影由 tauri.conf.json
@@ -150,8 +152,8 @@ export function RootLayout() {
           <TopToolBar />
         </header>
 
-        <div className="relative z-10 flex min-w-0 flex-1 flex-row">
-          {/* 侧边菜单：常驻 或 收起后的悬停抽屉 */}
+        <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-row">
+          {/* 侧边菜单：常驻 或 收起后的悬停抽屉（设置页拨全局开关收起，抽屉仍可用） */}
           <Sidebar collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} mode={mode} />
           <main className="min-h-0 flex-1 overflow-y-auto pr-4 pb-4">
             <div className="w-full bg-background h-full rounded-lg p-4">

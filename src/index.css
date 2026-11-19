@@ -1,6 +1,10 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* streamdown（AI 流式 markdown 渲染器）动画关键帧与其内部工具类的扫描源 */
+@import "streamdown/styles.css";
+@source "../node_modules/streamdown/dist/*.js";
+@source "../node_modules/@streamdown/cjk/dist/*.js";
 
 /* 项目主字体：Oxanium 可变字体（wght 200–800 全字重真实字形，本地打包，离线可用）
    注：中文无字形，回退到 Glow Sans SC */
@@ -49,6 +53,7 @@
     --color-input: var(--input);
     --color-border: var(--border);
     --color-destructive: var(--destructive);
+    --color-success: var(--success);
     --color-accent-foreground: var(--accent-foreground);
     --color-accent: var(--accent);
     --color-muted-foreground: var(--muted-foreground);
@@ -89,6 +94,7 @@
     --accent: oklch(0.97 0 0);
     --accent-foreground: oklch(0.205 0 0);
     --destructive: oklch(0.577 0.245 27.325);
+    --success: oklch(0.627 0.17 149);
     --border: oklch(0.922 0 0);
     --input: oklch(0.922 0 0);
     --ring: oklch(0.708 0 0);
@@ -126,6 +132,7 @@
     --accent: #3c3836;
     --accent-foreground: #EBDBB2;
     --destructive: #fb4934;
+    --success: #8ec07c;
     --border: #3c3836;
     --input: #3c3836;
     --ring: #928374;
@@ -156,6 +163,39 @@
   html {
     @apply font-sans;
     }
+}
+
+/* 全局滚动条：极窄 + 斑马条纹滑块。
+   亮色模式：中灰底 + 白色稀疏斜条纹；暗色模式反转：浅灰底 + 深色条纹 */
+:root {
+    --scrollbar-thumb-bg: color-mix(in oklab, var(--color-muted-foreground) 75%, black);
+    --scrollbar-stripe: rgb(255 255 255 / 0.55);
+}
+.dark {
+    --scrollbar-thumb-bg: color-mix(in oklab, var(--color-muted-foreground) 25%, white);
+    --scrollbar-stripe: rgb(0 0 0 / 0.45);
+}
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: var(--scrollbar-thumb-bg);
+    background-image: repeating-linear-gradient(
+        45deg,
+        var(--scrollbar-stripe) 0 4px,
+        transparent 4px 10px
+    );
+}
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+::-webkit-scrollbar-corner {
+    background: transparent;
 }
 
 /* 主题切换圆形扩散（View Transitions API）：关闭默认交叉淡入，只保留 clip-path 揭示动画 */
