@@ -4,5 +4,6 @@
 
 pub mod dto;
 pub mod error;
+pub mod scene;
 pub mod tool;
 pub mod workspace;

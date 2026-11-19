@@ -26,12 +26,17 @@ tauri-plugin-dialog = "2"
 sea-orm = { version = "1", features = ["sqlx-sqlite", "runtime-tokio", "macros", "with-chrono", "with-json"] }
 sea-orm-migration = { version = "1", features = ["sqlx-sqlite", "runtime-tokio", "with-chrono", "with-json"] }
 async-trait = "0.1"
+# 循环内 tokio::select!（流消费与取消令牌竞速）；tauri 传递的 tokio 不在本 crate 依赖图内
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 tracing = "0.1"
 calamine = { version = "0.26", features = ["dates"] }    # Excel 解析（data 模块专用）
 csv = "1"            # CSV 解析（data 模块专用）
+genai = { version = "0.7", features = ["system-proxy"] }
+tokio-util = "0.7"
+futures = "0.3"
 
 [dev-dependencies]
 # #[tokio::test] 需要宏与运行时（tauri 传递的 tokio 不在本 crate 的依赖图内）

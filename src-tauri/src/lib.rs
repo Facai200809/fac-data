@@ -33,7 +33,19 @@ pub fn run() {
             app::conversation_delete,
             app::message_list,
             app::message_append,
+            app::agent::agent_send,
+            app::agent::agent_cancel,
+            app::agent::llm_config_get,
+            app::agent::conf_provider_list,
+            app::agent::conf_provider_save,
+            app::agent::conf_provider_delete,
+            app::agent::conf_model_list,
+            app::agent::conf_model_save,
+            app::agent::conf_model_delete,
+            app::agent::conf_model_activate,
+            app::agent::llm_models_list,
         ])
+        .manage(app::agent::LoopManager::default())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

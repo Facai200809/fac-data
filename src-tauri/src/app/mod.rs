@@ -2,6 +2,8 @@
 // 职责：注册所有 tauri command，把前端 IPC 请求转发给 agent / data / analysis / store / ext
 // 约束：本模块可依赖所有其他模块；业务逻辑不写在这里，只做转发、校验与 DTO 转换
 
+pub mod agent;
+
 use tauri::State;
 
 use crate::shared::dto::chat as dto;
@@ -10,7 +12,7 @@ use crate::store::db::Db;
 use crate::store::service;
 
 /// command 出参统一错误类型（AppError 已 Serialize，可直接作为 command Err）
-type CmdResult<T> = Result<T, AppError>;
+pub(crate) type CmdResult<T> = Result<T, AppError>;
 
 // ---- 项目 ----
 

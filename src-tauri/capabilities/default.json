@@ -17,6 +17,7 @@
     "core:window:allow-destroy",
     "core:window:allow-start-dragging",
     "core:window:allow-set-theme",
+    "core:event:default",
     "dialog:default"
   ]
 }
