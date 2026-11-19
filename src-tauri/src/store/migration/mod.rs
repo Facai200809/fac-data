@@ -2,6 +2,9 @@
 // 职责：聚合全部迁移版本并维护 seaql_migrations 版本表，随应用启动执行。
 
 pub mod m0001_init;
+pub mod m0002_llm_config;
+pub mod m0003_conf_provider_model;
+pub mod m0004_message_reasoning;
 
 use sea_orm_migration::prelude::*;
 
@@ -11,6 +14,11 @@ pub struct Migrator;
 #[async_trait::async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(m0001_init::Migration)]
+        vec![
+            Box::new(m0001_init::Migration),
+            Box::new(m0002_llm_config::Migration),
+            Box::new(m0003_conf_provider_model::Migration),
+            Box::new(m0004_message_reasoning::Migration),
+        ]
     }
 }

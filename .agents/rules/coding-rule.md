@@ -70,6 +70,7 @@ trigger: always_on
 - 用户分析数据（Excel/CSV/JSON/外部库）在 `data` 模块内解析为统一的中间表示，不引入 ORM。
 - IPC command 的入参/出参结构定义在 `shared`（Rust）并 `serde` 序列化；前端在 `src/types/` 维护对应的 TS 类型，字段名保持一致（camelCase 序列化由 serde `rename_all` 统一处理）。
 - **禁止在源码任何位置硬编码 SQL 语句**（字符串字面量中出现 SELECT/INSERT/UPDATE/DELETE 等）；ORM 查询用查询构建器。例外：智能体**运行时动态生成**的 SQL 不受此限（详见 `domain-extra-rule.md`）。
+- **应用级主库的表主键 ID 一律用 UUID**（字符串形式，`uuid::Uuid::new_v4()` 生成）；migration 机制自身的版本表为独立机制，不在此限制。禁止用自增整数做应用数据表主键。
 
 ## 5. 配置
 

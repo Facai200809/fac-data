@@ -12,7 +12,16 @@ use crate::shared::error::AppError;
 use crate::shared::workspace;
 use crate::store::entities;
 
-/// 全量项目列表，按 created_at 升序（树形菜单稳定）
+/// 按 id 读取项目（agent_send 定位会话所属 workspace 用）
+pub async fn get(db: &DatabaseConnection, id: &str) -> Result<ProjectDto, AppError> {
+    entities::project::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .map(to_dto)
+        .ok_or_else(|| AppError::NotFound(format!("项目不存在: {id}")))
+}
+
+/// 全量项目列表（按创建时间升序），按 created_at 升序（树形菜单稳定）
 pub async fn list(db: &DatabaseConnection) -> Result<Vec<ProjectDto>, AppError> {
     let rows = entities::project::Entity::find()
         .order_by_asc(entities::project::Column::CreatedAt)

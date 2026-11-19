@@ -9,6 +9,15 @@ use crate::shared::error::AppError;
 use crate::store::entities;
 use crate::store::service::{CONVERSATION_ACTIVE, DEFAULT_CONVERSATION_TITLE, DEFAULT_MODEL};
 
+/// 按 id 读取会话（agent_send 校验会话存在并定位项目 workspace 用）
+pub async fn get(db: &DatabaseConnection, id: &str) -> Result<ConversationDto, AppError> {
+    entities::conversation::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .map(to_dto)
+        .ok_or_else(|| AppError::NotFound(format!("会话不存在: {id}")))
+}
+
 /// 指定项目下会话列表，按 updated_at 倒序
 pub async fn list_by_project(db: &DatabaseConnection, project_id: &str) -> Result<Vec<ConversationDto>, AppError> {
     let rows = entities::conversation::Entity::find()

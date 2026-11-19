@@ -34,6 +34,9 @@ pub enum AppError {
     /// 其余执行期失败（能力未启用等）
     #[error("内部错误: {0}")]
     Internal(String),
+    /// 目标会话已有进行中的循环，拒绝并发执行（交互态错误，前端按 code 分支提示）
+    #[error("智能体任务进行中: {0}")]
+    AgentBusy(String),
 }
 
 impl AppError {
@@ -49,6 +52,7 @@ impl AppError {
             AppError::DataFormat(_) => "data_format",
             AppError::Ext(_) => "ext",
             AppError::Internal(_) => "internal",
+            AppError::AgentBusy(_) => "agent_busy",
         }
     }
 }

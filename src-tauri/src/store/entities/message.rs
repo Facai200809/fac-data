@@ -21,6 +21,8 @@ pub struct Model {
     pub tool_calls: Option<Json>,
     /// role=tool 时对应的调用 id
     pub tool_call_id: Option<String>,
+    /// assistant 思维链正文（m0004）；NULL = 无 reasoning
+    pub reasoning: Option<String>,
     /// complete | truncated
     pub status: String,
     /// ADR-009 检查点预留

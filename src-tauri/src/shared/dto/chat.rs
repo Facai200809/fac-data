@@ -57,6 +57,8 @@ pub struct MessageDto {
     pub tool_calls: Option<Value>,
     /// role=tool 时对应的调用 id
     pub tool_call_id: Option<String>,
+    /// assistant 思维链正文（m0004 落库）；None = 无 reasoning
+    pub reasoning: Option<String>,
     /// complete | truncated（工具观察结果截断标记）
     pub status: String,
     /// 仅 role=summary：压缩检查点覆盖到的最大 seq（ADR-009 预留）

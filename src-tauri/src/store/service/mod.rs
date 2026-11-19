@@ -3,9 +3,12 @@
 //       出入参均为 shared::dto 类型，实体类型不出 store 边界——本目录是
 //       app 层（以及未来 agent，ADR-008）可调用的唯一 store 业务面。
 
+pub mod config;
 pub mod conversation;
 pub mod message;
+pub mod model;
 pub mod project;
+pub mod provider;
 
 /// message.role 取值（ADR-006：完整持久化每轮模型输出、tool_calls 与观察结果）
 pub const ROLE_SYSTEM: &str = "system";
@@ -31,6 +34,12 @@ pub const MESSAGE_PAGE_MAX: u32 = 500;
 
 /// 会话默认标题
 pub const DEFAULT_CONVERSATION_TITLE: &str = "新对话";
+
+/// 上下文窗口默认值（未配置时的兜底；ADR-009 压缩阈值判定的输入）
+pub const DEFAULT_CONTEXT_WINDOW: u32 = 128_000;
+
+/// 工具观察结果落库截断阈值（设计文档 §3.1：16KB）
+pub const TOOL_OBSERVE_TRUNCATE_BYTES: usize = 16 * 1024;
 
 #[cfg(test)]
 pub(crate) mod test_util {
