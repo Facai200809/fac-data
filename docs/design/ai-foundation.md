@@ -34,13 +34,14 @@ AI 底座 = 一个极简 ReAct 主循环 + genai 模型接入 + 统一工具体�
 ```
 src-tauri/src/agent/
 ├── mod.rs          ← 依赖声明与门面（run_loop 对 app 暴露）
-├── loop.rs         ← ReAct 主循环：轮次推进、取消检查、事件发射
+├── react_loop.rs   ← ReAct 主循环：轮次推进、取消检查、事件发射（loop 是 Rust 关键字，模块名避让）
 ├── loop_guard.rs   ← 死循环检测守护器：每 20 轮检测，判定后生成修正提示词
-├── token_estimator.rs ← token 字符级估算（允许高估，每轮执行）
-├── compactor.rs       ← 上下文压缩执行器：阈值判定 + LLM 总结压缩 + checkpointer 对接
+├── token_estimator.rs ← token 字符级估算（允许高估，每轮执行；随 ADR-009 落地）
+├── compactor.rs       ← 上下文压缩执行器：阈值判定 + LLM 总结压缩 + checkpointer 对接（随 ADR-009 落地）
 ├── message.rs      ← 循环上下文消息类型（与 genai 类型互转）
+├── prompts.rs      ← 场景系统提示词（三场景常量；实现期新增，ADR-008）
 ├── provider.rs     ← genai 薄封装：配置 → ChatOptions/ChatRequest，流式转发
-├── registry.rs     ← 工具注册表：按场景装配子集
+├── registry.rs     ← 工具注册表：按场景装配子集（Scene 改用 shared::scene，实现期下沉，ADR-008）
 └── tools/
     ├── mod.rs      ← builtin 基础包入口（默认工具清单）
     ├── data_tools.rs     ← 数据接入组：数据源列表/表结构/采样/查询（调 data 模块）
@@ -51,21 +52,31 @@ src-tauri/src/agent/
 
 依赖核对（符合 ARCHITECTURE.md 白名单）：`agent → genai(外部 crate) / data / analysis / store / ext / shared`；`Tool` trait 定义于 `shared/tool.rs`（ext 同构实现同一 trait，见 §3.3）；循环不直接 import 任何具体业务实现，只经 `Tool` trait。
 
-### 2.2 store 模块（新增三张表）
+> 实现期修订（ADR-008）：`Scene` 从 agent::registry 下沉 `shared/scene.rs`——IPC 入参（shared DTO）
+> 与工具装配（agent registry）共用同一枚举，避免"字符串 DTO + agent 层转换"的双份定义。
+
+### 2.2 store 模块（三张表 + llm_config 配置表）
 
 ```
 src-tauri/src/store/
 ├── mod.rs
 ├── migration/           ← SeaORM migration：建表/表结构变更唯一入口（禁手写 DDL，红线 §6）
+│   ├── m0001_init.rs    ← project / conversation / message 三张表
+│   └── m0002_llm_config.rs ← llm_config 单行配置表（ADR-008 用户决策 1）
 └── entities/
     ├── project.rs       ← Project 实体
     ├── conversation.rs  ← Conversation 实体
-    └── message.rs       ← Message 实体
+    ├── message.rs       ← Message 实体
+    └── llm_config.rs    ← LlmConfig 实体（单行 id=1：model / base_url / api_key / context_window / temperature）
 ```
+
+> 实现期修订（ADR-008）：LLM 配置新增 store 配置表（migration m0002），
+> service::config 提供 get（无行返回出厂默认）/ save（upsert 校验）；api_key 仅经本表持久化（密钥不落源码红线），
+> `context_window` 为 §4.3 压缩阈值的窗口输入来源。
 
 ### 2.3 shared 模块（新增 DTO）
 
-跨模块类型（事件、DTO）放 `shared`：`AgentEvent`、`ToolCallDto`、IPC 入参/出参结构。前端 `types/` 镜像。
+跨模块类型（事件、DTO）放 `shared`：`AgentEvent`、`ToolCallDto`、`Scene`（实现期下沉 `shared/scene.rs`）、IPC 入参/出参结构。前端 `types/` 镜像。
 
 ## 3. 数据结构
 
@@ -163,15 +174,16 @@ MCP 工具：`ext` 提供 `mcp_tool_adapter(server) -> Vec<Arc<dyn Tool>>`，age
 ### 3.4 事件流（shared::AgentEvent → Tauri event）
 
 ```rust
+// 实现期修订（ADR-008）：原 Error 变体并入 LoopFinished{reason: error, message}（终态唯一）；
+// ContextCompacted 移至 ADR-009 计划。事件负载均含 conversation_id，按会话隔离主题推送。
 pub enum AgentEvent {
-    LoopStarted { conversation_id: String },
+    LoopStarted { conversation_id: String, scene: Scene },
     TokenDelta { conversation_id: String, delta: String },      // assistant 文本流式
-    ToolCallStarted { call: ToolCall },
-    ToolCallFinished { call_id: String, output_summary: String },
-    LoopStep { step: u32 },                                     // 第 N 轮迭代
-    ContextCompacted { before_est_tokens: u64, after_est_tokens: u64 }, // 上下文压缩完成（ADR-009）
-    LoopFinished { conversation_id: String, reason: FinishReason }, // answer | stuck | cancelled | error
-    Error { message: String },
+    ToolCallStarted { conversation_id: String, call: ToolCallDto },
+    ToolCallFinished { conversation_id: String, call_id: String, output_summary: String },
+    LoopStep { conversation_id: String, step: u32 },            // 第 N 轮迭代
+    // ContextCompacted { .. } ← ADR-009 计划登记
+    LoopFinished { conversation_id: String, reason: FinishReason, message: String }, // answer | stuck | cancelled | error
 }
 ```
 
@@ -215,8 +227,9 @@ pub async fn run_loop(req: LoopRequest) -> Result<LoopOutcome> {
 ```
 
 - 场景（问数/看板/报表）= 场景装配的工具子集 + 场景系统提示，循环代码零分支。
-- genai 用法：`Client::new().chat(model_resolver, ChatOptions)` + `ChatRequest` 携带 `Tool` 列表；流式订阅 `ChatStreamEvent` 转 `AgentEvent::TokenDelta`。api_key 走 store 用户配置（密钥不落源码红线）。
-- 取消：`LoopHandle` 持有 `CancellationToken`，IPC `agent_cancel` 命令触发，循环在轮次与工具边界退出。
+- genai 用法：`Client` + `ChatRequest`（system 每轮注入场景提示）携带 `Tool` 列表；流式订阅 `ChatStreamEvent` 转 `AgentEvent::TokenDelta`。api_key 走 store 用户配置（密钥不落源码红线）。
+- 取消：`LoopDeps` 持有 `CancellationToken`，IPC `agent_cancel` 命令触发，循环在轮次边界与模型流中断（provider select!）两处退出；工具执行不加取消（单工具执行时长可控）。
+- 控制面不落库（实现期修订，ADR-008）：场景系统提示词每轮经 `ChatRequest.system` 注入、死循环修正提示词仅内存注入——两者是循环控制面而非对话内容，落库会污染用户可见历史并与"scene 随 agent_send 携带、同会话可换场景"冲突；上下文重建后由 guard 重新检测再注入，语义无损。
 
 ### 4.1 死循环检测机制（无硬性迭代上限）
 
@@ -289,8 +302,9 @@ pub fn estimate_tokens(messages: &[AgentMessage]) -> u64 {
 | `project_list` / `project_create` / `project_update` / `project_delete` | 项目 CRUD（create 校验路径存在、建 `.facadata/outputs/`） |
 | `conversation_list(project_id)` / `conversation_create` / `conversation_update` / `conversation_delete` | 会话 CRUD |
 | `message_list(conversation_id, before_seq, limit)` | 分页拉取消息 |
-| `agent_send(conversation_id, text)` | 发送用户消息并启动循环（异步，事件流回传） |
+| `agent_send(conversation_id, text, scene)` | 发送用户消息并启动循环（异步，事件流回传；scene 由前端三态切换携带，实现期用户决策 3——会话表不动、循环零改动） |
 | `agent_cancel(conversation_id)` | 取消进行中的循环 |
+| `llm_config_get` / `llm_config_save` | LLM 模型配置读取（无配置返回出厂默认）/ upsert 保存（ADR-008 用户决策 1） |
 
 前端经 `src/lib/` 封装调用，`types/` 镜像 DTO。
 
@@ -298,11 +312,13 @@ pub fn estimate_tokens(messages: &[AgentMessage]) -> u64 {
 
 | crate | 用途 |
 |-------|------|
-| `genai` | 多厂商模型统一接入（Chat/工具调用/流式） |
+| `genai`（锁定 0.7 minor） | 多厂商模型统一接入（Chat/工具调用/流式）；升级需跑全量测试（ADR-008 供应链风险缓解） |
+| `tokio-util` | 循环取消令牌（CancellationToken） |
+| `futures` | genai ChatStream 消费（StreamExt） |
 | `async-trait` | Tool trait 异步执行 |
 | `rquickjs`（实现期定版） | JS 沙箱执行（ack 工具包，进程内嵌入式解释器） |
 | `pyo3`（实现期定版） | Python 沙箱执行（ack 工具包，受限解释器 + 白名单三方库） |
-| `tokio`（Tauri 已带） | 循环异步运行时 |
+| `tokio` | 循环异步运行时（tauri 已带；agent 侧 select! 需本 crate 直接依赖） |
 | `serde / serde_json` | DTO 与工具参数序列化（已有） |
 
 ## 8. 红线核对

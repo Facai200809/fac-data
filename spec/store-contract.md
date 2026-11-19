@@ -12,5 +12,14 @@
 | `store.db` | SQLite 库文件位于 Tauri app data 目录（`facadata.sqlite3`）；连接经 `Db(Arc<DatabaseConnection>)` 以 Tauri Managed State 注入，路径含空格等字符时做百分号编码 |
 | `store.service.project` | 项目 CRUD：path 全局唯一（重复返回 DuplicatePath）；name 为空时取 path 末级目录名兜底；仅开放 name 修改（path 不可改）；删除经数据库级联清理会话与消息；列表按 created_at 升序；实体不出 store 边界，对外仅 shared DTO |
 | `store.service.conversation` | 会话 CRUD：创建校验项目存在（不存在返回 NotFound），model 默认 `deepseek:deepseek-chat`、status 默认 `active`、title 兜底"新对话"；列表按 updated_at 倒序 |
-| `store.service.message` | 消息追加：seq 会话内单调递增（事务内倒序取最大 seq + 1，(conversation_id, seq) 联合唯一索引兜底），追加同时更新会话 updated_at；一期 role 固定 user；分页按 before_seq 游标、升序返回（默认 100 条，上限 500）；conversation 不存在返回 NotFound |
-| `app.chat_commands` | IPC command 集合：project_list/create/update/delete、conversation_list/create/delete、message_list、message_append；project_create 负责校验 workspace 路径存在（绝对路径 + 目录）并初始化 `.facadata/outputs/`；错误统一序列化为 `{code, message}`（AppError） |
+| `store.service.message` | 消息追加：seq 会话内单调递增（事务内倒序取最大 seq + 1，(conversation_id, seq) 联合唯一索引兜底），追加同时更新会话 updated_at；user / assistant / tool 三类角色统一私有归一入口（append_with_role，均携带 reasoning 参数）；分页按 before_seq 游标、升序返回（默认 100 条，上限 500）；conversation 不存在返回 NotFound |
+| `message.append-assistant` | append_assistant_message：content 允许空串（纯 tool_calls 消息），tool_calls 以 ToolCallDto 形状 JSON 落库，reasoning 为本轮思维链正文（None = 无）；seq 沿用事务内 max+1 规则并更新会话 updated_at |
+| `message.reasoning-column` | message 表 reasoning TEXT NULL 列仅经 migration m0004（DDL 红线 §6）；assistant 轮思维链正文落库（ADR-008 循环旁路写入），历史重建随 list_all / list_page 一并返回，前端可回放渲染 |
+| `message.append-tool-truncated` | append_tool_message：tool_call_id 非空校验（违规 InvalidArgs）；content 超 16KB 按 UTF-8 字符边界截断并置 status=truncated |
+| `message.list-all` | list_all 全量返回会话消息（seq 升序），供循环历史重建；ADR-009 上线后内部改走 checkpointer 规则，签名不变 |
+| `conf.provider-model-tables` | 服务商/模型配置两表一对多（migration m0003，拆分自 llm_config 单行表）：conf_provider（id/name/namespace/base_url/api_key）与 conf_model（provider_id FK 级联删除 / model_name / context_window / temperature / is_active）；应用级主库表主键一律 UUID（coding-rule §4）；(provider_id, model_name) 唯一索引防重复添加 |
+| `conf.provider-crud` | provider::save（id = None 新建 / Some 更新，name 非空校验、空串 namespace 归一为 None = 裸模型名）；delete 级联删除其下模型；api_key 禁入日志 |
+| `conf.model-crud` | model::save（id = None 新建 / Some 更新，model_name 非空 / context_window>0 / temperature∈[0,2] 校验、provider 存在性校验）；activate 单选（事务内先清全部 is_active 再置目标 true）；get_active 返回全局唯一激活行 |
+| `conf.active-assembly` | config::get 组装循环有效配置：激活模型 + 所属 provider → LlmConfigDto（model = "{namespace}::{model_name}" 或裸模型名，base_url / api_key 取自 provider）；无激活配置返回出厂默认（DEFAULT_MODEL / DEFAULT_CONTEXT_WINDOW，不落库） |
+| `conf.config-migration` | conf_provider / conf_model 建表仅经 migration m0003（DDL 红线 §6）；旧 llm_config 表在 m0003 中移除 |
+| `app.chat_commands` | IPC command 集合：project_list/create/update/delete、conversation_list/create/delete、message_list、message_append、agent_send、agent_cancel、llm_config_get（激活配置组装面）、conf_provider_list/save/delete、conf_model_list/save/delete/activate、llm_models_list；project_create 负责校验 workspace 路径存在（绝对路径 + 目录）并初始化 `.facadata/outputs/`；agent_send 校验会话存在并定位项目 workspace 后后台 spawn run_loop（register 占用在落库之前，重复发送 AgentBusy 且不产生第二条用户消息）；错误统一序列化为 `{code, message}`（AppError） |
