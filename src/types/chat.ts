@@ -39,6 +39,8 @@ export interface MessageDto {
   toolCalls: unknown[] | null;
   /** role=tool 时对应的调用 id */
   toolCallId: string | null;
+  /** assistant 思维链正文（m0004 落库）；null = 无 reasoning */
+  reasoning: string | null;
   status: "complete" | "truncated";
   /** 仅 role=summary：压缩检查点覆盖到的最大 seq（ADR-009 预留） */
   compactedUptoSeq: number | null;
