@@ -25,8 +25,12 @@ use crate::store::service;
 pub struct LoopRequest {
     pub conversation_id: String,
     pub scene: Scene,
+    /// 本次循环使用的模型（conf_model.id，prompt bar 携带）；None 用 is_default 默认模型
+    pub model_id: Option<String>,
     /// 项目 workspace 绝对路径（工具执行上下文）
     pub workspace: PathBuf,
+    /// 沙箱运行时根目录（app 层从 app_data_dir 解析后传入，ack 组使用）
+    pub runtime_dir: PathBuf,
 }
 
 /// 循环依赖（app 组装注入；agent 不感知 tauri）
@@ -45,11 +49,14 @@ pub async fn run_loop(req: LoopRequest, deps: LoopDeps) -> Result<(), AppError> 
 
     // ── 装配：配置 / 工具集 / 历史 / provider / guard（任一失败 → emit error 后向上 Err）──
     let result: Result<(), AppError> = async {
-        let cfg = service::config::get(&deps.db).await?;
+        let cfg = service::config::get(&deps.db, req.model_id.as_deref()).await?;
         // extra 留空：MCP 真实接入另立计划（范围边界）
         let registry = ToolRegistry::build(req.scene, vec![])?;
         let mut messages = load_context(&deps.db, &conversation_id).await?;
-        let ctx = ToolContext { workspace: req.workspace.clone() };
+        let ctx = ToolContext {
+            workspace: req.workspace.clone(),
+            runtime_dir: req.runtime_dir.clone(),
+        };
         let provider = LoopProvider::new()?;
         let mut guard = LoopGuard::new();
         let system = system_prompt(req.scene);

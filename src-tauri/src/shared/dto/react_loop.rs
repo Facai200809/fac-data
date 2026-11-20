@@ -93,13 +93,16 @@ impl AgentEvent {
     }
 }
 
-/// agent_send 入参：scene 由前端三态切换携带（用户决策 3，会话表不动、循环零改动）
+/// agent_send 入参：scene 由前端三态切换携带（用户决策 3，会话表不动、循环零改动）；
+/// model_id 由 prompt bar 模型选择控件携带（None 用默认模型，后端查表解析调用参数）
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSendInput {
     pub conversation_id: String,
     pub text: String,
     pub scene: Scene,
+    /// 本次循环使用的模型（conf_model.id）；None 用 is_default 默认模型
+    pub model_id: Option<String>,
 }
 
 /// agent_send 出参：用户消息已落库、循环已在后台启动（长任务走事件流，不阻塞 IPC）
@@ -110,8 +113,8 @@ pub struct AgentSendOutput {
     pub user_message: MessageDto,
 }
 
-/// 循环使用的有效模型配置（由激活的 conf_model + 其 conf_provider 组装；
-/// 无激活配置时 service 层返回出厂默认。api_key 原样返回，禁止写入日志）
+/// 循环使用的有效模型配置（由指定的 conf_model + 其 conf_provider 组装；
+/// 未指定时用 is_default 默认模型，无默认配置返回出厂默认。api_key 原样返回，禁止写入日志）
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LlmConfigDto {
@@ -163,8 +166,8 @@ pub struct ModelDto {
     pub model_name: String,
     pub context_window: u32,
     pub temperature: Option<f32>,
-    /// 循环当前使用的激活配置（全局唯一）
-    pub is_active: bool,
+    /// 默认模型标记（全局唯一；prompt bar 初始选中值，发送可临时指定其他模型）
+    pub is_default: bool,
     pub updated_at: DateTime<Utc>,
 }
 

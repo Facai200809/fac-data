@@ -57,6 +57,8 @@ impl ToolOutput {
 pub struct ToolContext {
     /// 项目 workspace 文件夹绝对路径（project.path）
     pub workspace: PathBuf,
+    /// 沙箱运行时根目录（应用级，跨项目共享；py venv 挂在其下，ack 组使用）
+    pub runtime_dir: PathBuf,
 }
 
 /// 统一工具抽象（ADR-007）：builtin / MCP / 未来 Skill 三类来源同构实现本 trait，

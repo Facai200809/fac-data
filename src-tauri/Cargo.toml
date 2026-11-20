@@ -27,7 +27,7 @@ sea-orm = { version = "1", features = ["sqlx-sqlite", "runtime-tokio", "macros",
 sea-orm-migration = { version = "1", features = ["sqlx-sqlite", "runtime-tokio", "with-chrono", "with-json"] }
 async-trait = "0.1"
 # 循环内 tokio::select!（流消费与取消令牌竞速）；tauri 传递的 tokio 不在本 crate 依赖图内
-tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "process", "time"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
@@ -37,6 +37,12 @@ csv = "1"            # CSV 解析（data 模块专用）
 genai = { version = "0.7", features = ["system-proxy"] }
 tokio-util = "0.7"
 futures = "0.3"
+# ack 沙箱（ADR-007）：JS 嵌入 QuickJS（bindgen 从内置源码编译，免系统依赖；futures 供 fetch 异步桥接；parallel 使运行时可跨线程——Tool::execute 要求 Send future）
+rquickjs = { version = "0.9", features = ["bindgen", "futures", "parallel"] }
+# ack 沙箱：Python 嵌入（auto-initialize：首次使用自动初始化解释器）
+pyo3 = { version = "0.24", features = ["auto-initialize"] }
+# ack 沙箱：fetch 宿主函数的 HTTP 客户端（rustls 避免 openssl 系统依赖）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 
 [dev-dependencies]
 # #[tokio::test] 需要宏与运行时（tauri 传递的 tokio 不在本 crate 的依赖图内）

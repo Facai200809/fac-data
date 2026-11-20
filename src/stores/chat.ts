@@ -198,8 +198,8 @@ interface ChatState {
   removeProject: (projectId: string) => void;
   /** 删除会话及其全部消息；若是当前选中则清空选中态 */
   removeConversation: (conversationId: string) => void;
-  /** 发送消息：乐观插入用户消息 → agent_send 启动循环（过程经事件流回传） */
-  sendMessage: (text: string) => void;
+  /** 发送消息：乐观插入用户消息 → agent_send 启动循环（过程经事件流回传）；modelId 为选中的模型，缺省用默认模型 */
+  sendMessage: (text: string, modelId?: string | null) => void;
   /** 当前输入区场景（三态切换：问数/看板/报表；scene 随 agent_send 携带，非会话属性） */
   activeScene: Scene;
   /** 切换场景 */
@@ -422,7 +422,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     });
   },
 
-  sendMessage: (text) => {
+  sendMessage: (text, modelId) => {
     const conversationId = get().activeConversationId;
     if (!conversationId) return;
     // 发送前确保事件监听已挂载：新建会话走 addConversation → sendMessage，
@@ -440,7 +440,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       runs: { ...s.runs, [conversationId]: { ...emptyRun(), running: true } },
     }));
     // 循环过程与结果全部经事件流传达；发送失败写 error 状态并复位运行态
-    void sendAgentMessage({ conversationId, text, scene: get().activeScene })
+    void sendAgentMessage({ conversationId, text, scene: get().activeScene, modelId })
       .then((out) => {
         const real = toMessage(out.userMessage);
         if (!real) return;

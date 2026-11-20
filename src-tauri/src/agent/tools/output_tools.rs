@@ -36,7 +36,8 @@ struct SaveArtifactArgs {
 }
 
 /// 校验 filename：非空、不含路径分隔符、不为 "." 或 ".." → 否则 InvalidArgs。
-fn validate_filename(filename: &str) -> Result<(), AppError> {
+/// pub(crate)：write_file（ack 组）复用同一收口，不复制第二份校验（计划 004 步骤 06）。
+pub(crate) fn validate_filename(filename: &str) -> Result<(), AppError> {
     if filename.is_empty() || filename == "." || filename == ".." {
         return Err(AppError::InvalidArgs(format!(
             "文件名不合法: {filename}"
@@ -114,6 +115,7 @@ mod tests {
         let tool = SaveArtifactTool;
         let ctx = ToolContext {
             workspace: tmp.path().to_path_buf(),
+            runtime_dir: tmp.path().join("py-runtime"),
         };
         for bad in ["../escape.md", "a/b.md", "a\\b.md", "..", ".", ""] {
             let out = tool
@@ -131,6 +133,7 @@ mod tests {
         let tool = SaveArtifactTool;
         let ctx = ToolContext {
             workspace: tmp.path().to_path_buf(),
+            runtime_dir: tmp.path().join("py-runtime"),
         };
         let out = tool
             .execute(
@@ -149,6 +152,7 @@ mod tests {
         let tool = SaveArtifactTool;
         let ctx = ToolContext {
             workspace: tmp.path().to_path_buf(),
+            runtime_dir: tmp.path().join("py-runtime"),
         };
         let out = tool
             .execute(

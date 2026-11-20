@@ -98,6 +98,7 @@ async fn test_adapted_tool_execute_forwards_args_to_channel() {
     let ws = test_workspace();
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
+        runtime_dir: ws.path().join("py-runtime"),
     };
     let output: ToolOutput = tools[1]
         .execute(&ctx, json!({"a": 2, "b": 3}))
@@ -138,6 +139,7 @@ async fn test_adapted_tools_register_into_registry_and_execute() {
     let ws = test_workspace();
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
+        runtime_dir: ws.path().join("py-runtime"),
     };
     let output = registry
         .execute(&ctx, "mcp_add", json!({"a": 10, "b": 20}))

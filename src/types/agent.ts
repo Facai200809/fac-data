@@ -57,8 +57,8 @@ export interface ModelDto {
   modelName: string;
   contextWindow: number;
   temperature: number | null;
-  /** 循环当前使用的激活配置（全局唯一） */
-  isActive: boolean;
+  /** 默认模型标记（全局唯一；prompt bar 初始选中值，发送可临时指定其他模型） */
+  isDefault: boolean;
   updatedAt: string;
 }
 

@@ -23,26 +23,27 @@ import {
   TableIcon,
   WrenchIcon,
 } from "lucide-react";
-import { PromptBar } from "@/components/prompt-bar";
+import { PromptBar, type PromptBarModelGroup } from "@/components/prompt-bar";
 import { buildHistoryTurns, useChatStore } from "@/stores/chat";
+import { listModels, listProviders } from "@/lib/agent";
 import { pickFolder } from "@/lib/dialog";
 import { cn } from "@/lib/utils";
 import type { ToolCallInfo } from "@/types/agent";
 import type { Scene } from "@/types/agent";
 
 /** 行配色（采纳 fac-ai-panel 同款 Semi 色板：0 号色阶淡染背景 + 6 号色阶文字/图标
-    + 左侧 4px 同色竖条；dark 模式取 Semi 暗色板对应色阶；圆角沿用本项目 rounded-lg）：
+    + 左侧 4px 同色竖条；dark 模式保持同色相、背景降饱和柔化避免刺眼；圆角沿用本项目 rounded-lg）：
     思考=indigo / 工具运行中=violet / 工具完成=green */
 const ROW_VARIANTS = {
   reasoning:
     "bg-[rgb(236,239,248)] text-[rgb(51,66,161)] border-l-4 border-l-[rgb(51,66,161)] " +
-    "dark:bg-[rgb(23,30,101)] dark:text-[rgb(129,145,212)] dark:border-l-[rgb(129,145,212)]",
+    "dark:bg-[rgb(30,34,70)] dark:text-[rgb(139,152,218)] dark:border-l-[rgb(139,152,218)]",
   toolRunning:
     "bg-[rgb(243,237,249)] text-[rgb(87,47,179)] border-l-4 border-l-[rgb(87,47,179)] " +
-    "dark:bg-[rgb(64,27,119)] dark:text-[rgb(162,136,223)] dark:border-l-[rgb(162,136,223)]",
+    "dark:bg-[rgb(46,36,76)] dark:text-[rgb(172,151,226)] dark:border-l-[rgb(172,151,226)]",
   toolDone:
     "bg-[rgb(236,247,236)] text-[rgb(48,149,59)] border-l-4 border-l-[rgb(48,149,59)] " +
-    "dark:bg-[rgb(18,60,25)] dark:text-[rgb(127,209,132)] dark:border-l-[rgb(127,209,132)]",
+    "dark:bg-[rgb(26,46,30)] dark:text-[rgb(136,212,141)] dark:border-l-[rgb(136,212,141)]",
 } as const;
 
 /** 统一 tag 行：图标 + 标题 + 单行内容（裁剪省略；流式时内容自动滚动跟随）；
@@ -280,6 +281,29 @@ export default function ChatPage() {
   // 空态下 PromptBar 的目标项目（新会话归属）
   const [newProjectId, setNewProjectId] = useState<string | null>(projects[0]?.id ?? null);
 
+  // 模型配置（prompt bar 选择控件数据源：按服务商分组；默认选中 is_default 模型）
+  const [modelGroups, setModelGroups] = useState<PromptBarModelGroup[]>([]);
+  const [backendDefaultModelId, setBackendDefaultModelId] = useState<string | null>(null);
+  const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
+  useEffect(() => {
+    void Promise.all([listProviders(), listModels()])
+      .then(([ps, ms]) => {
+        setModelGroups(
+          ps.map((p) => ({
+            id: p.id,
+            label: p.name,
+            models: ms
+              .filter((m) => m.providerId === p.id)
+              .map((m) => ({ id: m.id, name: m.modelName })),
+          })),
+        );
+        setBackendDefaultModelId(ms.find((m) => m.isDefault)?.id ?? null);
+      })
+      .catch((err) => console.error("加载模型配置失败", err));
+  }, []);
+  // 有效选中：页面级手动选择 > 后端默认模型 > 未选中（后端兜底出厂默认）
+  const effectiveModelId = selectedModelId ?? backendDefaultModelId ?? undefined;
+
   const conversation = conversations.find((c) => c.id === activeConversationId) ?? null;
   const project = projects.find((p) => p.id === conversation?.projectId) ?? null;
   const list = conversation ? (messages[conversation.id] ?? []) : [];
@@ -345,21 +369,24 @@ export default function ChatPage() {
     // 空态：PromptBar 居中；发送时在选中项目下新建会话并写入消息
     return (
       <div className="flex h-full items-center justify-center">
-        <div className="flex w-full max-w-3xl flex-col gap-3">
+        <div className="flex w-full max-w-6xl flex-col gap-3">
           {sceneSwitch}
           <PromptBar
             placeholder="向数据分析助手提问…"
             apps={[]}
+            modelGroups={modelGroups}
+            defaultModel={effectiveModelId}
+            onModelChange={setSelectedModelId}
             projects={projects}
             defaultProject={newProjectId ?? undefined}
             onProjectChange={setNewProjectId}
             onCreateProject={handleCreateProject}
-            onSend={({ text }) => {
+            onSend={({ text, model }) => {
               const projectId = newProjectId ?? projects[0]?.id;
               if (!projectId) return;
               // 新建会话成功后再发送（此时 activeConversationId 已是服务端 id）
               void addConversation(projectId)
-                .then(() => sendMessage(text))
+                .then(() => sendMessage(text, model))
                 .catch(() => {
                   // 错误已由 store 记录并展示
                 });
@@ -385,7 +412,7 @@ export default function ChatPage() {
       {/* 轮次视图：历史 turns + 运行态 turns（流式与历史同构）；
           overflow-x-hidden 兜底防止长串撑出横向滚动 */}
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 py-2">
+        <div className="mx-auto flex max-w-6xl flex-col gap-4 py-2">
           {historyTurns.map((t) => (
             <TurnView
               content={t.content}
@@ -410,9 +437,9 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* AI 输入框（devl prompt-bar）：与消息区同为 max-w-3xl，水平居中。
+      {/* AI 输入框（devl prompt-bar）：与消息区同为 max-w-6xl，水平居中。
           运行中时场景切换禁用，发送按钮切换为"停止"（取消信号式，终态以 loopFinished 为准）。 */}
-      <div className="mx-auto w-full max-w-3xl pb-1">
+      <div className="mx-auto w-full max-w-6xl pb-1">
         <div className="mb-2 flex items-center justify-between">
           {sceneSwitch}
           {running && (
@@ -429,9 +456,12 @@ export default function ChatPage() {
         <PromptBar
           placeholder={running ? "任务进行中…（可点上方停止）" : "向数据分析助手提问…"}
           apps={[]}
-          onSend={({ text }) => {
+          modelGroups={modelGroups}
+          defaultModel={effectiveModelId}
+          onModelChange={setSelectedModelId}
+          onSend={({ text, model }) => {
             if (running) return;
-            sendMessage(text);
+            sendMessage(text, model);
           }}
         />
       </div>

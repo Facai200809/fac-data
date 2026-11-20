@@ -9,6 +9,7 @@ pub mod prompts;
 pub mod provider;
 pub mod react_loop;
 pub mod registry;
+pub mod sandbox;
 pub mod tools;
 
 pub use react_loop::{LoopDeps, LoopRequest, run_loop};

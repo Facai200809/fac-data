@@ -1,7 +1,7 @@
 /**
  * 设置：模块化设置页（DripTabs 侧栏：服务商与模型 / MCP 连接器 / Skill 技能 / 用量统计 / 个人中心）。
- * 服务商与模型面板：provider 卡片网格（名称 / 命名空间 / 模型 chips / 激活徽标 / 配置|删除），
- * 新增与配置经对话框表单（编辑态内含模型管理：radio 单选激活 + 获取可用模型勾选回填）。
+ * 服务商与模型面板：provider 卡片网格（名称 / 命名空间 / 模型 chips / 默认徽标 / 配置|删除），
+ * 新增与配置经对话框表单（编辑态内含模型管理：radio 单选设默认 + 获取可用模型勾选回填）。
  * conf_provider / conf_model 两表一对多；api_key 仅存本地 SQLite 不上传（领域红线 §4）。
  */
 import { useEffect, useState, type ReactNode } from "react";
@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/dialog";
 import { useSystemStore } from "@/stores/system";
 import {
-  activateModel,
   deleteModel,
   deleteProvider,
   listLlmModels,
@@ -25,6 +24,7 @@ import {
   listProviders,
   saveModel,
   saveProvider,
+  setDefaultModel,
 } from "@/lib/agent";
 import { PROVIDER_PRESETS } from "@/lib/providers";
 import type { ModelDto, ProviderDto } from "@/types/agent";
@@ -68,7 +68,7 @@ function ProviderCard({
   onConfigure: () => void;
   onDelete: () => void;
 }) {
-  const activeModel = models.find((m) => m.isActive);
+  const activeModel = models.find((m) => m.isDefault);
   const chips = models.slice(0, 2);
   const extra = models.length - chips.length;
   return (
@@ -91,7 +91,7 @@ function ProviderCard({
         </div>
         {activeModel && (
           <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-success text-xs">
-            激活：{activeModel.modelName}
+            默认：{activeModel.modelName}
           </span>
         )}
       </div>
@@ -100,7 +100,7 @@ function ProviderCard({
       <div className="flex min-h-6 flex-wrap items-center gap-1.5">
         {chips.map((m) => (
           <span
-            className={`rounded-md border px-2 py-0.5 text-xs ${m.isActive ? "border-success/40 bg-success/10 text-success" : "bg-muted/50"}`}
+            className={`rounded-md border px-2 py-0.5 text-xs ${m.isDefault ? "border-success/40 bg-success/10 text-success" : "bg-muted/50"}`}
             key={m.id}
           >
             {m.modelName}
@@ -139,7 +139,7 @@ function ProviderCard({
   );
 }
 
-/** 服务商配置对话框：新增/编辑共用表单；编辑态内含模型管理（激活/删除/添加/获取可用模型）。
+/** 服务商配置对话框：新增/编辑共用表单；编辑态内含模型管理（设默认/删除/添加/获取可用模型）。
     反馈统一走 ding toast（成功/警告/错误），不再用页内横幅 */
 function ProviderDialog({
   open,
@@ -157,7 +157,7 @@ function ProviderDialog({
   onClose: () => void;
   /** 服务商保存成功（父层刷新列表；create 成功后父层切换为 edit 态） */
   onSaved: (p: ProviderDto) => void;
-  /** 模型增删/激活后刷新列表 */
+  /** 模型增删/设默认后刷新列表 */
   onChanged: () => void;
 }) {
   const [form, setForm] = useState<ProviderFormState>(emptyProviderForm());
@@ -362,24 +362,24 @@ function ProviderDialog({
         {/* 模型管理（仅已保存的服务商） */}
         {canManageModels && (
           <div className="flex flex-col gap-2 border-t pt-4">
-            <span className="text-sm">该服务商下的模型（勾选激活）</span>
+            <span className="text-sm">该服务商下的模型（勾选设为默认）</span>
             {editingModels.length === 0 && (
               <p className="text-muted-foreground text-xs">还没有模型，用下方输入框添加或"获取可用模型"勾选。</p>
             )}
             {editingModels.map((m) => (
               <div className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm" key={m.id}>
                 <input
-                  aria-label={`激活模型 ${m.modelName}`}
-                  checked={m.isActive}
+                  aria-label={`设为默认模型 ${m.modelName}`}
+                  checked={m.isDefault}
                   className="accent-primary"
                   onChange={() => {
-                    void activateModel(m.id)
+                    void setDefaultModel(m.id)
                       .then(() => {
-                        toast.success(`已激活模型：${m.modelName}`);
+                        toast.success(`已设为默认模型：${m.modelName}`);
                         onChanged();
                       })
                       .catch((err) =>
-                        toast.error("激活模型失败", { description: err instanceof Error ? err.message : String(err) }),
+                        toast.error("设置默认模型失败", { description: err instanceof Error ? err.message : String(err) }),
                       );
                   }}
                   type="radio"
@@ -503,7 +503,7 @@ export function ProvidersPanel() {
           <div>
             <h2 className="font-medium">服务商与模型</h2>
             <p className="mt-1 text-muted-foreground text-xs">
-              可配置多个服务商，每个服务商下可添加多个模型；对话循环使用被勾选激活的那个模型。点击卡片进入配置。
+              可配置多个服务商，每个服务商下可添加多个模型；对话默认使用勾选的默认模型，输入区可临时切换。点击卡片进入配置。
             </p>
           </div>
           <button

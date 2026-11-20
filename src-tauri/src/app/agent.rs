@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
 
 use crate::agent::{LoopDeps, LoopRequest, run_loop};
@@ -116,6 +116,14 @@ pub async fn agent_send(
         }
     };
 
+    // 沙箱运行时根目录：应用数据目录下的 py-runtime（py venv 挂其下，跨项目共享）；
+    // 必须在 app 移入 emit 闭包前解析
+    let runtime_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| AppError::Io(format!("无法定位应用数据目录: {e}")))?
+        .join("py-runtime");
+
     let deps = LoopDeps {
         db: db.inner().0.as_ref().clone(),
         emit: Arc::new(move |event: dto::AgentEvent| {
@@ -127,7 +135,9 @@ pub async fn agent_send(
     let req = LoopRequest {
         conversation_id: input.conversation_id.clone(),
         scene: input.scene,
+        model_id: input.model_id,
         workspace: PathBuf::from(project.path),
+        runtime_dir,
     };
     let manager_inner = manager.inner().clone();
     let conversation_id = input.conversation_id.clone();
@@ -154,10 +164,10 @@ pub async fn agent_cancel(manager: State<'_, LoopManager>, conversation_id: Stri
     Ok(())
 }
 
-/// 读取循环有效配置（激活模型 + 所属服务商组装；无激活返回出厂默认）
+/// 读取循环有效配置（默认模型 + 所属服务商组装；无默认返回出厂默认）
 #[tauri::command]
 pub async fn llm_config_get(db: State<'_, Db>) -> CmdResult<dto::LlmConfigDto> {
-    service::config::get(&db.0).await
+    service::config::get(&db.0, None).await
 }
 
 /// 服务商列表（conf_provider 全量）
@@ -199,10 +209,10 @@ pub async fn conf_model_delete(db: State<'_, Db>, id: String) -> CmdResult<()> {
     service::model::delete(&db.0, &id).await
 }
 
-/// 激活模型（单选；循环下一次发送即用该配置）
+/// 设为默认模型（单选；prompt bar 未指定模型时的兜底配置）
 #[tauri::command]
-pub async fn conf_model_activate(db: State<'_, Db>, id: String) -> CmdResult<()> {
-    service::model::activate(&db.0, &id).await
+pub async fn conf_model_set_default(db: State<'_, Db>, id: String) -> CmdResult<()> {
+    service::model::set_default(&db.0, &id).await
 }
 
 /// 拉取服务商可用模型列表（设置页"获取可用模型"勾选用；升序去重返回）。

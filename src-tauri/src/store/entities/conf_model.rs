@@ -17,8 +17,8 @@ pub struct Model {
     pub context_window: i64,
     /// 采样温度；None 用模型默认
     pub temperature: Option<f32>,
-    /// 循环当前使用的激活配置（全局唯一激活，service 层保证）
-    pub is_active: bool,
+    /// 默认模型标记（全局唯一默认，service 层保证；prompt bar 初始选中值）
+    pub is_default: bool,
     pub updated_at: DateTimeUtc,
 }
 

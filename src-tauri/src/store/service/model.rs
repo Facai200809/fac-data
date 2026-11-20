@@ -1,4 +1,4 @@
-// store/service/model.rs：模型配置 CRUD 与激活切换（conf_model，UUID 主键，挂 conf_provider）。
+// store/service/model.rs：模型配置 CRUD 与默认标记切换（conf_model，UUID 主键，挂 conf_provider）。
 
 use chrono::Utc;
 use sea_orm::{
@@ -51,7 +51,7 @@ pub async fn save(db: &DatabaseConnection, input: ConfModelInput) -> Result<Mode
                 model_name: Set(model_name),
                 context_window: Set(i64::from(context_window)),
                 temperature: Set(input.temperature),
-                is_active: Set(false),
+                is_default: Set(false),
                 updated_at: Set(now),
             };
             let saved = record.insert(db).await?;
@@ -85,8 +85,8 @@ pub async fn delete(db: &DatabaseConnection, id: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// 激活模型（单选）：事务内先把全部 is_active 置 false，再置目标 true（不存在 NotFound）。
-pub async fn activate(db: &DatabaseConnection, id: &str) -> Result<(), AppError> {
+/// 设为默认模型（单选）：事务内先把全部 is_default 置 false，再置目标 true（不存在 NotFound）。
+pub async fn set_default(db: &DatabaseConnection, id: &str) -> Result<(), AppError> {
     let txn = db.begin().await?;
     let target = entities::conf_model::Entity::find_by_id(id)
         .one(&txn)
@@ -95,24 +95,24 @@ pub async fn activate(db: &DatabaseConnection, id: &str) -> Result<(), AppError>
     let now = Utc::now();
     let all = entities::conf_model::Entity::find().all(&txn).await?;
     for m in all {
-        if m.is_active {
+        if m.is_default {
             let mut record: entities::conf_model::ActiveModel = m.into();
-            record.is_active = Set(false);
+            record.is_default = Set(false);
             record.update(&txn).await?;
         }
     }
     let mut record: entities::conf_model::ActiveModel = target.into();
-    record.is_active = Set(true);
+    record.is_default = Set(true);
     record.updated_at = Set(now);
     record.update(&txn).await?;
     txn.commit().await?;
     Ok(())
 }
 
-/// 读取激活模型（无激活返回 None；出厂默认由 config::get 兜底）。
-pub async fn get_active(db: &DatabaseConnection) -> Result<Option<ModelDto>, AppError> {
+/// 读取默认模型（无默认返回 None；出厂默认由 config::get 兜底）。
+pub async fn get_default(db: &DatabaseConnection) -> Result<Option<ModelDto>, AppError> {
     entities::conf_model::Entity::find()
-        .filter(entities::conf_model::Column::IsActive.eq(true))
+        .filter(entities::conf_model::Column::IsDefault.eq(true))
         .one(db)
         .await?
         .map(|m| Ok(to_dto(m)))
@@ -126,7 +126,7 @@ fn to_dto(m: entities::conf_model::Model) -> ModelDto {
         model_name: m.model_name,
         context_window: u32::try_from(m.context_window).unwrap_or(0),
         temperature: m.temperature,
-        is_active: m.is_active,
+        is_default: m.is_default,
         updated_at: m.updated_at,
     }
 }
@@ -173,7 +173,7 @@ mod tests {
         .await
         .expect("创建");
         uuid::Uuid::parse_str(&created.id).expect("主键应为合法 UUID");
-        assert!(!created.is_active, "新建默认非激活");
+        assert!(!created.is_default, "新建默认非默认模型");
 
         let updated = save(
             &db,
@@ -196,9 +196,9 @@ mod tests {
         assert!(matches!(err, AppError::NotFound(_)));
     }
 
-    /// 激活单选：激活第二个后第一个自动失活
+    /// 默认单选：设第二个为默认后第一个自动取消
     #[tokio::test]
-    async fn test_activate_is_single_choice() {
+    async fn test_set_default_is_single_choice() {
         let db = test_db().await;
         let provider_id = fixture_provider(&db).await;
         let m1 = save(
@@ -226,15 +226,15 @@ mod tests {
         .await
         .expect("m2");
 
-        activate(&db, &m1.id).await.expect("激活 m1");
-        let active = get_active(&db).await.expect("读激活").expect("m1 应激活");
-        assert_eq!(active.id, m1.id);
+        set_default(&db, &m1.id).await.expect("设 m1 默认");
+        let default = get_default(&db).await.expect("读默认").expect("m1 应默认");
+        assert_eq!(default.id, m1.id);
 
-        activate(&db, &m2.id).await.expect("切换激活 m2");
-        let active = get_active(&db).await.expect("读激活").expect("m2 应激活");
-        assert_eq!(active.id, m2.id, "切换后全局唯一激活");
+        set_default(&db, &m2.id).await.expect("切换默认 m2");
+        let default = get_default(&db).await.expect("读默认").expect("m2 应默认");
+        assert_eq!(default.id, m2.id, "切换后全局唯一默认");
         let all = list(&db).await.expect("列表");
-        assert_eq!(all.iter().filter(|m| m.is_active).count(), 1);
+        assert_eq!(all.iter().filter(|m| m.is_default).count(), 1);
     }
 
     /// provider 不存在 / 校验失败 → 明确错误

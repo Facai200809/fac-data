@@ -35,11 +35,13 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   }
 }
 
-/** 发送用户消息并启动智能体循环（后台执行，过程与结果经事件流回传） */
+/** 发送用户消息并启动智能体循环（后台执行，过程与结果经事件流回传）；
+    modelId 为 prompt bar 选择的模型（conf_model.id），null 用默认模型 */
 export function sendAgentMessage(input: {
   conversationId: string;
   text: string;
   scene: Scene;
+  modelId?: string | null;
 }): Promise<AgentSendOutput> {
   return call<AgentSendOutput>("agent_send", { input });
 }
@@ -91,9 +93,9 @@ export function deleteModel(id: string): Promise<void> {
   return call<void>("conf_model_delete", { id });
 }
 
-/** 激活模型（单选；下一次发送即用该配置） */
-export function activateModel(id: string): Promise<void> {
-  return call<void>("conf_model_activate", { id });
+/** 设为默认模型（单选；prompt bar 未指定模型时的兜底配置） */
+export function setDefaultModel(id: string): Promise<void> {
+  return call<void>("conf_model_set_default", { id });
 }
 
 /** 拉取服务商可用模型列表（升序去重；用表单当前 key/端点，无需先保存配置） */

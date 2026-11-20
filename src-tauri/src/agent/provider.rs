@@ -60,6 +60,7 @@ impl LoopProvider {
     ///    End → 组装 ChatTurn（tool_calls 补齐 call_id 序号兜底）；
     ///    Start / ThoughtSignatureChunk 忽略
     /// 5) 取消：流等待与 cancel.cancelled() select，取消时保留已聚合 partial
+    #[allow(clippy::too_many_arguments)] // 参数均为轮次执行的自然输入，拆分反而引入结构噪音
     pub async fn chat_turn(
         &self,
         cfg: &LlmConfigDto,

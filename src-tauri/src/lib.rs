@@ -42,7 +42,7 @@ pub fn run() {
             app::agent::conf_model_list,
             app::agent::conf_model_save,
             app::agent::conf_model_delete,
-            app::agent::conf_model_activate,
+            app::agent::conf_model_set_default,
             app::agent::llm_models_list,
         ])
         .manage(app::agent::LoopManager::default())

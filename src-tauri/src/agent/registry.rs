@@ -36,17 +36,17 @@ fn with_comment_field(mut desc: ToolDesc) -> ToolDesc {
         let required = obj
             .entry("required".to_string())
             .or_insert_with(|| Value::Array(Vec::new()));
-        if let Some(arr) = required.as_array_mut() {
-            if !arr.iter().any(|v| v == "comment") {
-                arr.push(Value::String("comment".to_string()));
-            }
+        if let Some(arr) = required.as_array_mut()
+            && !arr.iter().any(|v| v == "comment")
+        {
+            arr.push(Value::String("comment".to_string()));
         }
     }
     desc
 }
 
-/// 场景 → builtin 工具组（ADR-007：问数 = 数据接入组 + 分析组；看板/报表追加产物组）。
-/// ack 组不进任何场景（沙箱未启用，见 plan 07 要点 2）。
+/// 场景 → builtin 工具组（ADR-007：问数 = 数据接入组 + 分析组；看板/报表追加产物组；
+/// ack 组三场景全注册——沙箱已启用，2026-11-19 用户决策）。
 pub struct ToolRegistry {
     tools: BTreeMap<String, Arc<dyn Tool>>,
 }

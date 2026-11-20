@@ -5,6 +5,7 @@ pub mod m0001_init;
 pub mod m0002_llm_config;
 pub mod m0003_conf_provider_model;
 pub mod m0004_message_reasoning;
+pub mod m0005_model_default_rename;
 
 use sea_orm_migration::prelude::*;
 
@@ -19,6 +20,7 @@ impl MigratorTrait for Migrator {
             Box::new(m0002_llm_config::Migration),
             Box::new(m0003_conf_provider_model::Migration),
             Box::new(m0004_message_reasoning::Migration),
+            Box::new(m0005_model_default_rename::Migration),
         ]
     }
 }

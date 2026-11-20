@@ -31,6 +31,9 @@ pub enum AppError {
     /// 扩展连接（MCP server 等）通信失败
     #[error("扩展连接错误: {0}")]
     Ext(String),
+    /// 沙箱执行失败（超时、白名单拦截、路径越界、运行时异常等）
+    #[error("沙箱错误: {0}")]
+    Sandbox(String),
     /// 其余执行期失败（能力未启用等）
     #[error("内部错误: {0}")]
     Internal(String),
@@ -51,6 +54,7 @@ impl AppError {
             AppError::InvalidArgs(_) => "invalid_args",
             AppError::DataFormat(_) => "data_format",
             AppError::Ext(_) => "ext",
+            AppError::Sandbox(_) => "sandbox",
             AppError::Internal(_) => "internal",
             AppError::AgentBusy(_) => "agent_busy",
         }

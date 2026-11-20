@@ -56,8 +56,10 @@ fn test_registry_scene_ask_contains_data_and_analysis_tools() {
         assert!(names.contains(&name.to_string()), "Ask 场景缺少工具 {name}");
     }
     assert!(!names.iter().any(|n| n == "save_artifact"), "Ask 场景不应有产物组");
-    // ack 组骨架不进任何场景
-    assert!(!names.iter().any(|n| n == "run_js"), "ack 组不应注册");
+    // ack 组三场景全注册（沙箱已启用，2026-11-19 用户决策）
+    for name in ["read_file", "write_file", "run_js", "run_python"] {
+        assert!(names.contains(&name.to_string()), "Ask 场景缺少 ack 工具 {name}");
+    }
 }
 
 /// Report 场景追加产物组
@@ -96,7 +98,8 @@ fn test_registry_extra_tool_overrides_builtin_on_name_clash() {
         .find(|d| d.name == "query_data")
         .expect("query_data 存在");
     assert_eq!(query.description, "外部 echo 工具", "外部来源覆盖 builtin");
-    assert_eq!(descriptions.len(), 6, "覆盖不新增条目");
+    // Ask 场景：数据组 4 + 分析组 2 + ack 组 4 = 10
+    assert_eq!(descriptions.len(), 10, "覆盖不新增条目");
 }
 
 /// 未知工具名 → InvalidArgs
@@ -106,6 +109,7 @@ async fn test_registry_execute_unknown_tool_returns_invalid_args() {
     let ws = test_workspace();
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
+        runtime_dir: ws.path().join("py-runtime"),
     };
     let err = registry
         .execute(&ctx, "no_such_tool", json!({}))
@@ -121,6 +125,7 @@ async fn test_registry_execute_query_data_end_to_end() {
     let ws = test_workspace();
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
+        runtime_dir: ws.path().join("py-runtime"),
     };
     let output = registry
         .execute(
@@ -151,6 +156,7 @@ async fn test_registry_execute_save_artifact_writes_outputs_dir() {
     let ws = test_workspace();
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
+        runtime_dir: ws.path().join("py-runtime"),
     };
     let output = registry
         .execute(
@@ -174,6 +180,7 @@ async fn test_registry_execute_overridden_tool() {
     let ws = test_workspace();
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
+        runtime_dir: ws.path().join("py-runtime"),
     };
     let output = registry
         .execute(&ctx, "query_data", json!({}))

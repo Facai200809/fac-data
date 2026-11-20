@@ -31,7 +31,8 @@ pub(crate) fn static_desc<'a>(
 }
 
 /// 场景 → builtin 工具子集（ADR-007：问数 = 数据接入组 + 分析组；看板/报表 = 追加产物组；
-/// ack 组不进任何场景——沙箱未启用，注册会让模型空转浪费轮次，见 plan 07 要点 2）
+/// ack 组三场景全注册——沙箱已启用，长尾任务（清洗/转换/临时计算）在问数中同样出现，
+/// 2026-11-19 用户决策）
 pub fn builtin_tools(scene: Scene) -> Vec<Arc<dyn Tool>> {
     let mut tools: Vec<Arc<dyn Tool>> = vec![
         Arc::new(data_tools::ListDatasourcesTool),
@@ -40,6 +41,10 @@ pub fn builtin_tools(scene: Scene) -> Vec<Arc<dyn Tool>> {
         Arc::new(data_tools::QueryDataTool),
         Arc::new(analysis_tools::DescribeStatsTool),
         Arc::new(analysis_tools::GenChartConfigTool),
+        Arc::new(ack_tools::ReadFileTool),
+        Arc::new(ack_tools::WriteFileTool),
+        Arc::new(ack_tools::RunJsTool),
+        Arc::new(ack_tools::RunPythonTool),
     ];
     if matches!(scene, Scene::Dashboard | Scene::Report) {
         tools.push(Arc::new(output_tools::SaveArtifactTool));

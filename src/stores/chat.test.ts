@@ -23,7 +23,7 @@ vi.mock("@/lib/agent", () => ({
   listProviders: vi.fn(),
   saveProvider: vi.fn(),
   listModels: vi.fn(),
-  activateModel: vi.fn(),
+  setDefaultModel: vi.fn(),
   listLlmModels: vi.fn(),
 }));
 

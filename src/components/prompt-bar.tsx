@@ -38,6 +38,13 @@ export interface PromptBarModel {
   hint?: string;
 }
 
+/** 模型分组（按服务商聚合，一组一个 MenuGroup） */
+export interface PromptBarModelGroup {
+  id: string;
+  label: string;
+  models: PromptBarModel[];
+}
+
 export interface PromptBarApp {
   id: string;
   name: string;
@@ -68,8 +75,12 @@ export interface PromptBarSendPayload {
 
 export interface PromptBarProps {
   placeholder?: string;
-  models?: PromptBarModel[];
+  /** 模型分组列表（按服务商聚合；空 = 菜单占位"模型"） */
+  modelGroups?: PromptBarModelGroup[];
+  /** 默认选中的模型 id（conf_model.id）；异步到达时同步选中态 */
   defaultModel?: string;
+  /** 模型选中回调（页面级共享选中态，多个输入区实例间同步） */
+  onModelChange?: (modelId: string) => void;
   apps?: PromptBarApp[];
   defaultApps?: string[];
   /** 项目列表：与 onCreateProject 任一非空即渲染"选项目"菜单 */
@@ -84,11 +95,7 @@ export interface PromptBarProps {
   className?: string;
 }
 
-const defaultModels: PromptBarModel[] = [
-  { id: "lumen-3", name: "Lumen 3", hint: "Balanced" },
-  { id: "lumen-3-swift", name: "Lumen 3 Swift", hint: "Fastest" },
-  { id: "atlas-pro", name: "Atlas Pro", hint: "Deep reasoning" },
-];
+const defaultModelGroups: PromptBarModelGroup[] = [];
 
 const defaultApps: PromptBarApp[] = [
   { id: "calendar", name: "Calendar", icon: CalendarIcon, tint: "text-sky-600 dark:text-sky-400" },
@@ -112,8 +119,9 @@ const menuMotion =
 
 export function PromptBar({
   placeholder = "Ask anything or attach a file…",
-  models = defaultModels,
+  modelGroups = defaultModelGroups,
   defaultModel,
+  onModelChange,
   apps = defaultApps,
   defaultApps: initialApps = ["calendar", "mail"],
   projects = [],
@@ -129,13 +137,17 @@ export function PromptBar({
   const inputId = useId();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState("");
-  const [model, setModel] = useState(defaultModel ?? models[0]?.id ?? "");
+  const [model, setModel] = useState(defaultModel ?? "");
   const [project, setProject] = useState(defaultProject ?? projects[0]?.id ?? "");
   const selectedProject = projects.find((p) => p.id === project);
   // defaultProject 变化时同步选中态（如"创建项目"后自动选中新项目）
   useEffect(() => {
     if (defaultProject !== undefined) setProject(defaultProject);
   }, [defaultProject]);
+  // defaultModel 变化时同步选中态（页面级选中态为唯一事实源，含配置异步加载与跨实例切换）
+  useEffect(() => {
+    if (defaultModel !== undefined) setModel(defaultModel);
+  }, [defaultModel]);
   const [approval, setApproval] = useState(defaultApproval);
   const [active, setActive] = useState<string[]>(initialApps);
   const [attachments, setAttachments] = useState<PromptBarAttachment[]>([]);
@@ -144,7 +156,7 @@ export function PromptBar({
   const counter = useRef(0);
 
   const canSend = text.trim().length > 0 && !recording;
-  const current = models.find((m) => m.id === model);
+  const current = modelGroups.flatMap((g) => g.models).find((m) => m.id === model);
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -189,7 +201,7 @@ export function PromptBar({
   );
 
   return (
-    <div className={cn("w-full max-w-3xl", className)}>
+    <div className={cn("w-full", className)}>
       <div className="@container rounded-2xl border bg-card p-2 shadow-xs/5 transition-[box-shadow] duration-150 has-[textarea:focus-visible]:shadow-md">
         <AnimatePresence initial={false}>
           {attachments.length > 0 && (
@@ -321,23 +333,38 @@ export function PromptBar({
 
           <Menu>
             <MenuTrigger className={toolBtn}>
-              <span className="font-medium">{current?.name ?? "Model"}</span>
+              <span className="font-medium">{current?.name ?? "模型"}</span>
               <ChevronDownIcon className="size-3.5 transition-[rotate] duration-200 ease-out in-data-popup-open:rotate-180" />
             </MenuTrigger>
             <MenuPopup align="start" className={cn("min-w-52", menuMotion)} side="top" sideOffset={8}>
-              <MenuGroup>
-                <MenuGroupLabel>Model</MenuGroupLabel>
-                <MenuRadioGroup onValueChange={(v) => setModel(String(v))} value={model}>
-                  {models.map((m) => (
-                    <MenuRadioItem key={m.id} value={m.id}>
-                      <span className="flex w-full items-center justify-between gap-4">
-                        {m.name}
-                        {m.hint && <span className="text-muted-foreground text-xs">{m.hint}</span>}
-                      </span>
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              </MenuGroup>
+              {modelGroups.length === 0 ? (
+                <MenuGroup>
+                  <MenuGroupLabel>模型</MenuGroupLabel>
+                  <MenuItem disabled>尚未配置模型</MenuItem>
+                </MenuGroup>
+              ) : (
+                modelGroups.map((group) => (
+                  <MenuGroup key={group.id}>
+                    <MenuGroupLabel>{group.label}</MenuGroupLabel>
+                    <MenuRadioGroup
+                      onValueChange={(v) => {
+                        setModel(String(v));
+                        onModelChange?.(String(v));
+                      }}
+                      value={model}
+                    >
+                      {group.models.map((m) => (
+                        <MenuRadioItem key={m.id} value={m.id}>
+                          <span className="flex w-full items-center justify-between gap-4">
+                            {m.name}
+                            {m.hint && <span className="text-muted-foreground text-xs">{m.hint}</span>}
+                          </span>
+                        </MenuRadioItem>
+                      ))}
+                    </MenuRadioGroup>
+                  </MenuGroup>
+                ))
+              )}
             </MenuPopup>
           </Menu>
 

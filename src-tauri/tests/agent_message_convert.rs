@@ -91,7 +91,7 @@ async fn test_load_context_rebuilds_history_by_role() {
     let calls_json = serde_json::json!([
         { "id": "call_1", "name": "preview_data", "args": { "limit": 5 } }
     ]);
-    message_service::append_assistant_message(&db, &conv_id, "", Some(calls_json)).await.expect("assistant");
+    message_service::append_assistant_message(&db, &conv_id, "", Some(calls_json), None).await.expect("assistant");
     message_service::append_tool_message(&db, &conv_id, "call_1", "观察结果").await.expect("tool");
 
     let ctx = fac_data_lib::agent::message::load_context(&db, &conv_id).await.expect("载入");
@@ -115,7 +115,7 @@ async fn test_load_context_rebuilds_history_by_role() {
 async fn test_load_context_tolerates_broken_records() {
     let (db, conv_id) = fixture().await;
     // tool_calls 为非法形状（数组项缺 id/name 字段）→ 解析失败跳过该数组
-    message_service::append_assistant_message(&db, &conv_id, "文本保留", Some(serde_json::json!(["broken"])))
+    message_service::append_assistant_message(&db, &conv_id, "文本保留", Some(serde_json::json!(["broken"])), None)
         .await
         .expect("assistant");
     message_service::append_tool_message(&db, &conv_id, "call_x", "观察").await.expect("tool");
