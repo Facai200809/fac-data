@@ -46,3 +46,4 @@
 | 2026-11-13 | 初次建档 |
 | 2026-11-18 | AI 底座立项（ADR-006）：明确自有数据范围包含 project/conversation/messages 三层会话模型，归 store 应用级 SQLite；"工作区内嵌库"（双库）为未来演进方向，现阶段仍单库 |
 | 2026-11-18 | AI 底座修订（用户）：ORM 确认 SeaORM；新增红线——表结构变更一律走 migration，禁手写 SQL DDL（已同步 domain-extra-rule.md §6 与 config 检测项） |
+| 2026-11-24 | 双轨边界更新（ADR-011）：用户分析数据轨道由"data 模块直连读取"升级为"导入项目 `.fac/datasource.db`（DuckDB）单一事实源"，自有数据轨道（ORM+SQLite）不变；SQL 豁免口径扩展至"manifest 元数据运行时拼装的导入语句" |

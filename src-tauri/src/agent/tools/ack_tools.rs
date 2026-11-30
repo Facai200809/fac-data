@@ -45,11 +45,11 @@ impl Tool for ReadFileTool {
         static_desc(
             &READ_FILE_DESC,
             "read_file",
-            "读取项目 workspace 内文件内容（文本，UTF-8）。全域只读：数据源文件与 .facadata/outputs 均可读。path 为 workspace 相对路径；大文件用 offset（起始行，1-based）+ limit（行数）做范围读取。输出首行为 [meta] 头（文件总行数、字节数、本次切片起止行、是否截断），据此规划后续 offset/limit。",
+            "读取项目 workspace 内文件内容（文本，UTF-8）。全域只读：数据源文件与 .fac/outputs 均可读。path 为 workspace 相对路径；大文件用 offset（起始行，1-based）+ limit（行数）做范围读取。输出首行为 [meta] 头（文件总行数、字节数、本次切片起止行、是否截断），据此规划后续 offset/limit。",
             json!({
                 "type": "object",
                 "properties": {
-                    "path": {"type": "string", "description": "workspace 内相对路径，如 sales/2026.csv 或 .facadata/outputs/report.md"},
+                    "path": {"type": "string", "description": "workspace 内相对路径，如 sales/2026.csv 或 .fac/outputs/report.md"},
                     "offset": {"type": "integer", "description": "起始行号（1-based，默认 1）"},
                     "limit": {"type": "integer", "description": "读取行数（默认读到文件尾）"}
                 },
@@ -147,7 +147,7 @@ struct WriteFileArgs {
     end_line: Option<usize>,
 }
 
-/// workspace 内文件写入（仅限 .facadata/outputs 目录，支持范围行替换）
+/// workspace 内文件写入（仅限 .fac/outputs 目录，支持范围行替换）
 pub struct WriteFileTool;
 
 static WRITE_FILE_DESC: OnceLock<ToolDesc> = OnceLock::new();
@@ -158,7 +158,7 @@ impl Tool for WriteFileTool {
         static_desc(
             &WRITE_FILE_DESC,
             "write_file",
-            "向 workspace 的 .facadata/outputs/ 目录写入文件（仅文件名，禁路径分隔符）。缺省整体写入；指定 startLine/endLine（1-based，含端点）时把该行区间整体替换为 content（配合 read_file 范围读取做局部修改）。返回落盘相对路径。",
+            "向 workspace 的 .fac/outputs/ 目录写入文件（仅文件名，禁路径分隔符）。缺省整体写入；指定 startLine/endLine（1-based，含端点）时把该行区间整体替换为 content（配合 read_file 范围读取做局部修改）。返回落盘相对路径。",
             json!({
                 "type": "object",
                 "properties": {
@@ -224,7 +224,7 @@ impl Tool for WriteFileTool {
 
         let bytes = final_content.len();
         std::fs::write(&path, &final_content)?;
-        let rel_path = format!(".facadata/outputs/{}", a.filename);
+        let rel_path = format!(".fac/outputs/{}", a.filename);
         tracing::info!(path = %rel_path, bytes, "ack write_file 落盘");
         Ok(ToolOutput {
             text: format!("已写入 {rel_path}（{bytes} 字节）"),
@@ -428,7 +428,7 @@ mod tests {
             .await
             .expect("range replace");
         assert_eq!(
-            std::fs::read_to_string(tmp.path().join(".facadata").join("outputs").join("f.txt"))
+            std::fs::read_to_string(tmp.path().join(".fac").join("outputs").join("f.txt"))
                 .expect("read"),
             "a\nX1\nX2\nd\n"
         );
@@ -489,10 +489,10 @@ mod tests {
             .await
             .expect("write ok");
         assert_eq!(out.artifacts.len(), 1);
-        assert_eq!(out.artifacts[0].path, ".facadata/outputs/note.txt");
+        assert_eq!(out.artifacts[0].path, ".fac/outputs/note.txt");
         assert_eq!(
             std::fs::read_to_string(
-                tmp.path().join(".facadata").join("outputs").join("note.txt")
+                tmp.path().join(".fac").join("outputs").join("note.txt")
             )
             .expect("read"),
             "hello"

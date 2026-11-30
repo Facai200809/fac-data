@@ -18,6 +18,7 @@
 | 008 | 智能体执行架构 | Accepted | 2026-11-18 | 单一 ReAct 主循环 + genai 模型接入 + 事件流推送 |
 | 009 | 上下文自动压缩 | Accepted | 2026-11-18 | 每轮估算 token 超 400k 触发 LLM 总结压缩，检查点落库 |
 | 010 | 模型配置与逐次选择 | Accepted | 2026-11-19 | 两表一对多配置，prompt bar 逐次带 model_id 查表解析 |
+| 011 | .fac 数据基建与 DuckDB 单一事实源 | Accepted | 2026-11-24 | .fac 目录契约 + DuckDB 库 + 三 schema 写权限 + manifest 目录页 |
 
 ## 决策状态说明
 

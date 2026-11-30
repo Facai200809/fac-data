@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 
 use crate::shared::error::AppError;
 
-/// workspace 约定产物目录：`<project.path>/.facadata/outputs`
-/// （AI 产物——报告、看板导出——的落盘位置，见 ADR-006）
+/// workspace 约定产物目录：`<project.path>/.fac/outputs`
+/// （AI 产物——报告、看板导出——的落盘位置，见 ADR-006；随 ADR-011 迁入 .fac）
 pub fn outputs_dir(workspace: &Path) -> PathBuf {
-    workspace.join(".facadata").join("outputs")
+    workspace.join(".fac").join("outputs")
 }
 
-/// 确保产物目录存在（project_create 时调用；已存在则幂等跳过）。
+/// 确保产物目录存在（已存在则幂等跳过）。常规时机：project_create 经
+/// data::ensure_skeleton 一并创建；本函数供 agent 工具兜底（.fac 未初始化也可写产物）。
 pub fn ensure_outputs_dir(workspace: &Path) -> Result<(), AppError> {
     let dir = outputs_dir(workspace);
     std::fs::create_dir_all(&dir)?;
@@ -31,12 +32,12 @@ pub fn default_project_name(path: &Path) -> String {
 mod tests {
     use super::*;
 
-    /// 产物目录约定：<workspace>/.facadata/outputs
+    /// 产物目录约定：<workspace>/.fac/outputs
     #[test]
     fn test_outputs_dir_convention() {
         assert_eq!(
             outputs_dir(Path::new("/tmp/demo")),
-            PathBuf::from("/tmp/demo/.facadata/outputs")
+            PathBuf::from("/tmp/demo/.fac/outputs")
         );
     }
 
@@ -47,7 +48,7 @@ mod tests {
         let ws = root.join("demo");
         ensure_outputs_dir(&ws).expect("首次创建应成功");
         ensure_outputs_dir(&ws).expect("重复创建应幂等");
-        assert!(ws.join(".facadata").join("outputs").is_dir());
+        assert!(ws.join(".fac").join("outputs").is_dir());
         let _ = std::fs::remove_dir_all(&root);
     }
 

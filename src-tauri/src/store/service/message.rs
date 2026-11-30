@@ -79,6 +79,19 @@ pub async fn list_all(db: &DatabaseConnection, conversation_id: &str) -> Result<
     Ok(rows.into_iter().map(to_dto).collect())
 }
 
+/// 读取会话首条用户消息文本（seq 升序第一个 role=user；无则 None），
+/// 供首轮结束后的会话自动命名（agent::title）。
+pub async fn first_user_text(db: &DatabaseConnection, conversation_id: &str) -> Result<Option<String>, AppError> {
+    let row = entities::message::Entity::find()
+        .filter(entities::message::Column::ConversationId.eq(conversation_id))
+        .filter(entities::message::Column::Role.eq(ROLE_USER))
+        .order_by_asc(entities::message::Column::Seq)
+        .limit(Some(1))
+        .one(db)
+        .await?;
+    Ok(row.map(|m| m.content))
+}
+
 /// 三类 append 的私有归一：差异只在 role / content / tool_calls / tool_call_id / reasoning / status 组装。
 /// 1) 事务内校验会话存在 + 倒序 limit 1 查 max(seq)（(conversation_id, seq) 联合唯一索引兜底）
 /// 2) tool 角色截断：字节超阈值取前阈值字节并按 UTF-8 字符边界回退，status = truncated
@@ -339,6 +352,22 @@ mod tests {
         let stored = msg.content.len();
         assert!(stored <= TOOL_OBSERVE_TRUNCATE_BYTES, "截断后不得超过阈值");
         assert!(stored % 3 == 0, "应按 UTF-8 字符边界截断（中文 3 字节对齐）");
+    }
+
+    /// first_user_text：取 seq 升序第一条 user 消息；无 user 消息返回 None
+    #[tokio::test]
+    async fn test_first_user_text_returns_earliest_user_message() {
+        let (db, conv_id) = setup().await;
+        assert_eq!(first_user_text(&db, &conv_id).await.expect("空会话"), None);
+
+        append_assistant_message(&db, &conv_id, "先答后问", None, None).await.expect("assistant");
+        append_user_message(&db, &conv_id, "第二问").await.expect("user");
+        append_user_message(&db, &conv_id, "第三问").await.expect("user");
+        assert_eq!(
+            first_user_text(&db, &conv_id).await.expect("首条用户消息"),
+            Some("第二问".to_string()),
+            "assistant 消息不参与，取 seq 最小的 user 消息"
+        );
     }
 
     /// list_all：全量升序返回、role / tool 字段完整；会话不存在返回 NotFound

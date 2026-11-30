@@ -32,8 +32,17 @@ chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 tracing = "0.1"
-calamine = { version = "0.26", features = ["dates"] }    # Excel 解析（data 模块专用）
+# shared 加密模块（ADR-011 §6）：HKDF 密钥派生 + AES-256-GCM 认证加密（RustCrypto 生态）
+aes-gcm = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+# 盐生成（加密安全随机）；与 aes-gcm 内部 rand_core 不同主版本，独立声明
+rand = "0.8"
+calamine = { version = "0.26", features = ["dates"] }    # Excel 解析（data 模块专用，xls 兜底）
 csv = "1"            # CSV 解析（data 模块专用）
+# DuckDB 单一事实源（ADR-011）：官方 rust client，版本号与内核对齐；bundled 静态编译免外部安装
+duckdb = { version = "~1.10505.0", features = ["bundled", "json"] }
 genai = { version = "0.7", features = ["system-proxy"] }
 tokio-util = "0.7"
 futures = "0.3"
@@ -48,6 +57,8 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # #[tokio::test] 需要宏与运行时（tauri 传递的 tokio 不在本 crate 的依赖图内）
 tokio = { version = "1", features = ["macros", "rt"] }
 tempfile = "3"       # 测试 fixture workspace 构造
+# xlsx 测试夹具生成（calamine 只读，xlsx 二进制无法手拼；zip 仅测试域使用）
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

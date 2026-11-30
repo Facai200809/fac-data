@@ -27,7 +27,7 @@ pub struct ToolDesc {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtifactRef {
-    /// workspace 内相对路径（POSIX 分隔符），如 `.facadata/outputs/report.md`
+    /// workspace 内相对路径（POSIX 分隔符），如 `.fac/outputs/report.md`
     pub path: String,
     /// 产物类型（report / dashboard / chart / data），前端渲染分类用
     pub kind: String,

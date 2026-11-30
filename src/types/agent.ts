@@ -26,7 +26,8 @@ export type AgentEvent =
   | { type: "reasoningDelta"; conversationId: string; delta: string }
   | { type: "toolCallStarted"; conversationId: string; call: ToolCallInfo }
   | { type: "toolCallFinished"; conversationId: string; callId: string; outputSummary: string }
-  | { type: "loopFinished"; conversationId: string; reason: FinishReason; message: string };
+  | { type: "loopFinished"; conversationId: string; reason: FinishReason; message: string }
+  | { type: "conversationRenamed"; conversationId: string; title: string };
 
 /** 服务商配置 DTO（conf_provider 行；apiKey 原样返回供设置页编辑，不上传） */
 export interface ProviderDto {

@@ -22,6 +22,7 @@
     "@yusufceng1z/ding-react": "^0.0.8",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "jit-viewer": "^1.5.0",
     "lucide-react": "^1.72.0",
     "motion": "^14.14.0",
     "react": "^19.1.0",

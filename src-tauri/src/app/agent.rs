@@ -132,6 +132,10 @@ pub async fn agent_send(
         }),
         cancel: token,
     };
+    // 自动命名所需资源：run_loop / deps 被移入任务，提前克隆（emit 为 Arc，克隆廉价）
+    let title_model_id = input.model_id.clone();
+    let title_db = db.inner().0.as_ref().clone();
+    let title_emit = deps.emit.clone();
     let req = LoopRequest {
         conversation_id: input.conversation_id.clone(),
         scene: input.scene,
@@ -145,6 +149,10 @@ pub async fn agent_send(
         // 循环内部已保证所有路径（含 Err）以 LoopFinished 收尾；此处只做令牌清理
         let _ = run_loop(req, deps).await;
         manager_inner.unregister(&conversation_id);
+        // 首轮完整轮结束自动命名（旁路：失败仅告警）：标题仍为默认值时才执行，
+        // 命名成功经 ConversationRenamed 事件广播到前端侧边栏
+        crate::agent::title::auto_title(&title_db, &title_emit, &conversation_id, title_model_id.as_deref())
+            .await;
     });
 
     Ok(dto::AgentSendOutput {

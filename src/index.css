@@ -33,6 +33,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* devl 插画（upload-cloud）点阵背景：径向渐变 1px 圆点平铺 */
+@utility dot-grid {
+    background-image: radial-gradient(circle, color-mix(in oklab, var(--foreground) 12%, transparent) 1px, transparent 1px);
+    background-size: 12px 12px;
+}
+
 @theme inline {
     --font-heading: var(--font-sans);
     --font-sans: 'Oxanium', 'MaoKen TangYuan', 'Maple Mono NF', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
@@ -76,7 +82,27 @@
     --radius-3xl: calc(var(--radius) * 2.2);
     --radius-4xl: calc(var(--radius) * 2.6);
     --color-destructive-foreground: var(--destructive-foreground);
+    /* prompt-input（HextaUI 移植）所需：缓动 / 抖动动画 / 触屏字号 */
+    --ease-out-cubic: cubic-bezier(0.215, 0.61, 0.355, 1);
+    --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+    --animate-button-shake: button-shake 320ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    --text-touch: max(16px, 1rem);
 }
+
+/* prompt-input 抖动动画关键帧 */
+@keyframes button-shake {
+    0%, 100% { translate: 0; }
+    20% { translate: -3px; }
+    40% { translate: 3px; }
+    60% { translate: -2px; }
+    80% { translate: 2px; }
+}
+
+/* 高分屏下的细线宽度（prompt-input 内描边用） */
+:root { --hairline: 1px; }
+@media (min-resolution: 1.5dppx) { :root { --hairline: calc(1px / 1.5); } }
+@media (min-resolution: 2dppx) { :root { --hairline: 0.5px; } }
+@media (min-resolution: 3dppx) { :root { --hairline: calc(1px / 3); } }
 
 :root {
     --background: oklch(1 0 0);
@@ -165,19 +191,20 @@
     }
 }
 
-/* 全局滚动条：极窄 + 斑马条纹滑块。
-   亮色模式：中灰底 + 白色稀疏斜条纹；暗色模式反转：浅灰底 + 深色条纹 */
+/* 全局滚动条：超窄 + 低对比斑马条纹滑块。
+   条纹由滑块底色向明/暗两端小幅偏移派生，色差柔和、整体淡雅：
+   亮色模式：浅灰底 + 更浅斜条纹；暗色模式：暗灰底 + 更深斜条纹 */
 :root {
-    --scrollbar-thumb-bg: color-mix(in oklab, var(--color-muted-foreground) 75%, black);
-    --scrollbar-stripe: rgb(255 255 255 / 0.55);
+    --scrollbar-thumb-bg: color-mix(in oklab, var(--color-muted-foreground) 30%, white);
+    --scrollbar-stripe: color-mix(in oklab, var(--scrollbar-thumb-bg) 45%, white);
 }
 .dark {
-    --scrollbar-thumb-bg: color-mix(in oklab, var(--color-muted-foreground) 25%, white);
-    --scrollbar-stripe: rgb(0 0 0 / 0.45);
+    --scrollbar-thumb-bg: color-mix(in oklab, var(--color-muted-foreground) 40%, #282828);
+    --scrollbar-stripe: color-mix(in oklab, var(--scrollbar-thumb-bg) 55%, #282828);
 }
 ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
+    width: 3px;
+    height: 3px;
 }
 ::-webkit-scrollbar-track {
     background: transparent;
@@ -190,9 +217,6 @@
         var(--scrollbar-stripe) 0 4px,
         transparent 4px 10px
     );
-}
-::-webkit-scrollbar-corner {
-    background: transparent;
 }
 ::-webkit-scrollbar-corner {
     background: transparent;

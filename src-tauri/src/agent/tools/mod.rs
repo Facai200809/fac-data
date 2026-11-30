@@ -37,8 +37,8 @@ pub fn builtin_tools(scene: Scene) -> Vec<Arc<dyn Tool>> {
     let mut tools: Vec<Arc<dyn Tool>> = vec![
         Arc::new(data_tools::ListDatasourcesTool),
         Arc::new(data_tools::InspectSchemaTool),
-        Arc::new(data_tools::PreviewDataTool),
-        Arc::new(data_tools::QueryDataTool),
+        Arc::new(data_tools::SqlQueryTool),
+        Arc::new(data_tools::ImportDataTool),
         Arc::new(analysis_tools::DescribeStatsTool),
         Arc::new(analysis_tools::GenChartConfigTool),
         Arc::new(ack_tools::ReadFileTool),

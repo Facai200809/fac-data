@@ -76,6 +76,11 @@ pub enum AgentEvent {
         reason: FinishReason,
         message: String,
     },
+    /// 会话自动命名完成（首轮完整轮结束后的旁路产物；前端刷新侧边栏标题）
+    ConversationRenamed {
+        conversation_id: String,
+        title: String,
+    },
 }
 
 impl AgentEvent {
@@ -88,7 +93,8 @@ impl AgentEvent {
             | AgentEvent::ReasoningDelta { conversation_id, .. }
             | AgentEvent::ToolCallStarted { conversation_id, .. }
             | AgentEvent::ToolCallFinished { conversation_id, .. }
-            | AgentEvent::LoopFinished { conversation_id, .. } => conversation_id,
+            | AgentEvent::LoopFinished { conversation_id, .. }
+            | AgentEvent::ConversationRenamed { conversation_id, .. } => conversation_id,
         }
     }
 }
@@ -211,9 +217,10 @@ mod tests {
             },
             AgentEvent::ToolCallFinished { conversation_id: "c5".into(), call_id: "t".into(), output_summary: String::new() },
             AgentEvent::LoopFinished { conversation_id: "c6".into(), reason: FinishReason::Answer, message: String::new() },
+            AgentEvent::ConversationRenamed { conversation_id: "c7".into(), title: "标题".into() },
         ];
         let ids: Vec<_> = events.iter().map(AgentEvent::conversation_id).collect();
-        assert_eq!(ids, vec!["c1", "c2", "c3", "c3r", "c4", "c5", "c6"]);
+        assert_eq!(ids, vec!["c1", "c2", "c3", "c3r", "c4", "c5", "c6", "c7"]);
     }
 
     /// AgentEvent 序列化：tag = "type" 可辨识联合（camelCase），与前端 types/agent.ts 对齐

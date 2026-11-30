@@ -52,7 +52,7 @@ fn test_registry_scene_ask_contains_data_and_analysis_tools() {
         .into_iter()
         .map(|d| d.name)
         .collect();
-    for name in ["list_datasources", "inspect_schema", "preview_data", "query_data", "describe_stats", "gen_chart_config"] {
+    for name in ["list_datasources", "inspect_schema", "sql_query", "import_data", "describe_stats", "gen_chart_config"] {
         assert!(names.contains(&name.to_string()), "Ask 场景缺少工具 {name}");
     }
     assert!(!names.iter().any(|n| n == "save_artifact"), "Ask 场景不应有产物组");
@@ -72,7 +72,7 @@ fn test_registry_scene_report_appends_output_tools() {
         .map(|d| d.name)
         .collect();
     assert!(names.iter().any(|n| n == "save_artifact"), "Report 场景应含 save_artifact");
-    assert!(names.iter().any(|n| n == "query_data"), "Report 场景应含数据组");
+    assert!(names.iter().any(|n| n == "sql_query"), "Report 场景应含数据组");
 }
 
 /// Dashboard 场景与 Report 一致（含产物组）
@@ -90,13 +90,13 @@ fn test_registry_scene_dashboard_appends_output_tools() {
 /// 外部同名工具覆盖 builtin（外部优先），descriptions 反映新工具
 #[test]
 fn test_registry_extra_tool_overrides_builtin_on_name_clash() {
-    let extra: Vec<Arc<dyn Tool>> = vec![Arc::new(EchoTool::new("query_data"))];
+    let extra: Vec<Arc<dyn Tool>> = vec![Arc::new(EchoTool::new("sql_query"))];
     let registry = ToolRegistry::build(Scene::Ask, extra).expect("build");
     let descriptions = registry.descriptions();
     let query = descriptions
         .iter()
-        .find(|d| d.name == "query_data")
-        .expect("query_data 存在");
+        .find(|d| d.name == "sql_query")
+        .expect("sql_query 存在");
     assert_eq!(query.description, "外部 echo 工具", "外部来源覆盖 builtin");
     // Ask 场景：数据组 4 + 分析组 2 + ack 组 4 = 10
     assert_eq!(descriptions.len(), 10, "覆盖不新增条目");
@@ -118,11 +118,33 @@ async fn test_registry_execute_unknown_tool_returns_invalid_args() {
     assert!(matches!(err, AppError::InvalidArgs(_)));
 }
 
-/// 经 registry 执行 query_data 全链路（真实 csv fixture）
+/// 经 registry 执行 sql_query 全链路（ADR-011 注册制：warehouse 注册 + 导入 + 只读查询）
 #[tokio::test]
-async fn test_registry_execute_query_data_end_to_end() {
+async fn test_registry_execute_sql_query_end_to_end() {
+    use fac_data_lib::agent::data_gw;
+    use fac_data_lib::data::{
+        ensure_skeleton, import_and_register, Warehouse, ImportRequest, ImportSource,
+    };
+
     let registry = ToolRegistry::build(Scene::Ask, Vec::new()).expect("build");
     let ws = test_workspace();
+    // 就绪链路：skeleton → warehouse → 注册进 agent::data_gw → 导入 fixture
+    let layout = ensure_skeleton(ws.path()).expect("skeleton");
+    let warehouse = Warehouse::open(&layout).expect("warehouse");
+    data_gw::register_warehouse(ws.path(), warehouse.clone());
+    import_and_register(
+        &warehouse,
+        &layout,
+        ImportRequest {
+            source: ImportSource::FilePath { path: ws.path().join("sales.csv"), sheet: None },
+            name: None,
+            alias: None,
+        },
+    )
+    .await
+    .expect("导入 fixture");
+    warehouse.shutdown().await.expect("shutdown");
+
     let ctx = ToolContext {
         workspace: ws.path().to_path_buf(),
         runtime_dir: ws.path().join("py-runtime"),
@@ -130,26 +152,22 @@ async fn test_registry_execute_query_data_end_to_end() {
     let output = registry
         .execute(
             &ctx,
-            "query_data",
+            "sql_query",
             json!({
-                "sourceId": "sales.csv",
-                "filters": [{"column": "region", "op": "eq", "value": "华东"}],
-                "orderBy": {"column": "amount", "desc": true},
-                "limit": 10,
-                "offset": 0
+                "sql": "SELECT * FROM origin.sales WHERE region = '华东' ORDER BY amount DESC"
             }),
         )
         .await
         .expect("execute");
     let parsed: Value = serde_json::from_str(&output.text).expect("parse");
     assert_eq!(parsed["totalMatched"], json!(2));
-    // amount 降序：300 在前（CSV 列嗅探为 float，序列化 300.0）
+    // amount 降序：300 在前（DuckDB 嗅探为 DOUBLE，序列化 300.0）
     assert_eq!(parsed["rows"][0]["amount"], json!(300.0));
     assert_eq!(parsed["rows"][0]["region"], json!("华东"));
     assert_eq!(parsed["truncated"], json!(false));
 }
 
-/// save_artifact 落盘 .facadata/outputs/ 并回传 ArtifactRef（Report 场景装配）
+/// save_artifact 落盘 .fac/outputs/ 并回传 ArtifactRef（Report 场景装配）
 #[tokio::test]
 async fn test_registry_execute_save_artifact_writes_outputs_dir() {
     let registry = ToolRegistry::build(Scene::Report, Vec::new()).expect("build");
@@ -166,16 +184,16 @@ async fn test_registry_execute_save_artifact_writes_outputs_dir() {
         )
         .await
         .expect("execute");
-    let saved = ws.path().join(".facadata").join("outputs").join("weekly.md");
+    let saved = ws.path().join(".fac").join("outputs").join("weekly.md");
     assert_eq!(std::fs::read_to_string(&saved).expect("read"), "# 周报");
     assert_eq!(output.artifacts.len(), 1);
-    assert_eq!(output.artifacts[0].path, ".facadata/outputs/weekly.md");
+    assert_eq!(output.artifacts[0].path, ".fac/outputs/weekly.md");
 }
 
 /// 覆盖后的工具走 registry.execute 与 builtin 同一入口（覆盖生效的执行面验证）
 #[tokio::test]
 async fn test_registry_execute_overridden_tool() {
-    let extra: Vec<Arc<dyn Tool>> = vec![Arc::new(EchoTool::new("query_data"))];
+    let extra: Vec<Arc<dyn Tool>> = vec![Arc::new(EchoTool::new("sql_query"))];
     let registry = ToolRegistry::build(Scene::Ask, extra).expect("build");
     let ws = test_workspace();
     let ctx = ToolContext {
@@ -183,8 +201,8 @@ async fn test_registry_execute_overridden_tool() {
         runtime_dir: ws.path().join("py-runtime"),
     };
     let output = registry
-        .execute(&ctx, "query_data", json!({}))
+        .execute(&ctx, "sql_query", json!({}))
         .await
         .expect("execute");
-    assert_eq!(output.text, "echo:query_data");
+    assert_eq!(output.text, "echo:sql_query");
 }

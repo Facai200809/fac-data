@@ -72,7 +72,9 @@ async fn test_tool_run_python_rejects_non_whitelisted_import() {
     assert!(msg.contains("不在自动安装白名单") || msg.contains("No module named"), "err: {msg}");
 }
 
-/// 端到端：run_js 网络开放（fetch 可调用；127.0.0.1:9 必然连接失败但异常可捕获）
+/// 端到端：run_js 网络开放（fetch 可调用；请求失败以异常浮出且可捕获）。
+/// 用非法 URL 保证确定性：透明代理环境会对任意 HTTP 目标（含未监听端口）返回合成
+/// 响应导致 fetch 成功，连接失败断言不可靠；非法 URL 不经过网络，稳定抛错。
 #[tokio::test]
 async fn test_tool_run_js_fetch_catchable() {
     let (registry, ctx, _ws) = setup();
@@ -80,7 +82,7 @@ async fn test_tool_run_js_fetch_catchable() {
         .execute(
             &ctx,
             "run_js",
-            json!({"code": "try { await fetch('http://127.0.0.1:9/x'); result = 'unexpected'; } catch (e) { result = 'caught'; }"}),
+            json!({"code": "try { await fetch('http://[invalid-host'); result = 'unexpected'; } catch (e) { result = 'caught'; }"}),
         )
         .await
         .expect("run_js ok");
@@ -113,7 +115,7 @@ async fn test_tool_file_tools_scope() {
         .await
         .expect("write ok");
     assert_eq!(out.artifacts.len(), 1);
-    assert_eq!(out.artifacts[0].path, ".facadata/outputs/note.md");
+    assert_eq!(out.artifacts[0].path, ".fac/outputs/note.md");
 }
 
 /// 端到端：comment 注入覆盖 ack 工具（descriptions 层统一协议，含 20 字上限语义）

@@ -55,6 +55,23 @@ pub async fn create(db: &DatabaseConnection, input: CreateConversationInput) -> 
     Ok(to_dto(inserted))
 }
 
+/// 更新会话标题（首轮自动命名写入口）：标题 trim 后非空校验（InvalidArgs）；
+/// 仅改 title 不动 updated_at（列表排序约定为最近活跃，改名不属于活跃行为）
+pub async fn rename(db: &DatabaseConnection, id: &str, title: &str) -> Result<ConversationDto, AppError> {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(AppError::InvalidArgs("标题不能为空".to_string()));
+    }
+    let record = entities::conversation::Entity::find_by_id(id)
+        .one(db)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("会话不存在: {id}")))?;
+    let mut active: entities::conversation::ActiveModel = record.into();
+    active.title = Set(title.to_string());
+    let updated = active.update(db).await?;
+    Ok(to_dto(updated))
+}
+
 /// 删除会话（message 级联清理）
 pub async fn delete(db: &DatabaseConnection, id: &str) -> Result<(), AppError> {
     let res = entities::conversation::Entity::delete_by_id(id).exec(db).await?;
@@ -129,6 +146,30 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert_eq!(list[0].id, second.id, "最近活跃的会话应排在最前");
         assert_eq!(list[1].id, first.id);
+    }
+
+    /// 更新标题：非空校验生效，updated_at 不变（排序依据不漂移）；空标题 / 不存在会话报错
+    #[tokio::test]
+    async fn test_rename_updates_title_only() {
+        let db = test_db().await;
+        let project = project::create(
+            &db,
+            crate::shared::dto::chat::CreateProjectInput { path: "/tmp/demo-rename".into(), name: None },
+        )
+        .await
+        .expect("创建项目");
+        let conv = create(&db, CreateConversationInput { project_id: project.id, title: None })
+            .await
+            .expect("创建会话");
+
+        let updated = rename(&db, &conv.id, "  销售数据分析  ").await.expect("改名");
+        assert_eq!(updated.title, "销售数据分析", "trim 后写入");
+        assert_eq!(updated.updated_at, conv.updated_at, "改名不应更新 updated_at");
+
+        let err = rename(&db, &conv.id, "   ").await.expect_err("空标题应报错");
+        assert!(matches!(err, AppError::InvalidArgs(_)));
+        let err = rename(&db, "no-such-conv", "标题").await.expect_err("不存在会话应报错");
+        assert!(matches!(err, AppError::NotFound(_)));
     }
 
     /// 删除后列表不再包含该会话；重复删除返回 NotFound

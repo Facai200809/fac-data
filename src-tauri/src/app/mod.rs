@@ -3,6 +3,8 @@
 // 约束：本模块可依赖所有其他模块；业务逻辑不写在这里，只做转发、校验与 DTO 转换
 
 pub mod agent;
+pub mod artifact;
+pub mod datasource;
 
 use tauri::State;
 
@@ -22,8 +24,8 @@ pub async fn project_list(db: State<'_, Db>) -> CmdResult<Vec<dto::ProjectDto>> 
     service::project::list(&db.0).await
 }
 
-/// 创建项目：校验 workspace 路径存在 → 初始化 `.facadata/outputs/` → 落库。
-/// workspace 副作用（文件系统校验与目录创建）归 app 层，store 保持"只管库"。
+/// 创建项目：校验 workspace 路径存在 → 初始化 `.fac` 数据骨架（含 outputs 产物目录，
+/// data::ensure_skeleton 幂等）→ 落库。workspace 副作用归 app 层，store 保持"只管库"。
 #[tauri::command]
 pub async fn project_create(db: State<'_, Db>, input: dto::CreateProjectInput) -> CmdResult<dto::ProjectDto> {
     let workspace = std::path::PathBuf::from(input.path.trim());
@@ -33,7 +35,7 @@ pub async fn project_create(db: State<'_, Db>, input: dto::CreateProjectInput) -
     if !workspace.is_dir() {
         return Err(AppError::InvalidPath(format!("workspace 路径不存在: {}", input.path)));
     }
-    crate::shared::workspace::ensure_outputs_dir(&workspace)?;
+    crate::data::ensure_skeleton(&workspace)?;
     service::project::create(&db.0, input).await
 }
 

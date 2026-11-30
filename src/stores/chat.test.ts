@@ -269,6 +269,21 @@ describe("chat store", () => {
     expect(useChatStore.getState().error).toBe("兜底终止");
   });
 
+  it("handleAgentEvent conversationRenamed 更新对应会话标题", () => {
+    useChatStore.setState({
+      conversations: [
+        { id: "c1", projectId: "p1", title: "新对话", updatedAt: "x" },
+        { id: "c2", projectId: "p1", title: "新对话", updatedAt: "x" },
+      ],
+    });
+
+    useChatStore.getState().handleAgentEvent({ type: "conversationRenamed", conversationId: "c1", title: "销售数据分析" });
+
+    const conversations = useChatStore.getState().conversations;
+    expect(conversations.find((c) => c.id === "c1")?.title).toBe("销售数据分析");
+    expect(conversations.find((c) => c.id === "c2")?.title).toBe("新对话");
+  });
+
   it("ensureListener 会话首次选中时挂载事件监听", () => {
     // 用独立会话 id：unlisteners 为模块级 Map，跨测试不清理，重复 id 会命中占位跳过
     vi.mocked(listenAgentEvents).mockResolvedValue(() => {});

@@ -4,6 +4,7 @@
 //       app 层（以及未来 agent，ADR-008）可调用的唯一 store 业务面。
 
 pub mod config;
+pub mod conf_kv;
 pub mod conversation;
 pub mod message;
 pub mod model;

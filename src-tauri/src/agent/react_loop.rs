@@ -15,6 +15,7 @@ use crate::agent::message::{load_context, ToolCall};
 use crate::agent::prompts::system_prompt;
 use crate::agent::provider::{LoopProvider, TurnResult};
 use crate::agent::registry::ToolRegistry;
+use crate::data;
 use crate::shared::dto::react_loop::{AgentEvent, FinishReason, ToolCallDto};
 use crate::shared::error::AppError;
 use crate::shared::scene::Scene;
@@ -59,7 +60,12 @@ pub async fn run_loop(req: LoopRequest, deps: LoopDeps) -> Result<(), AppError> 
         };
         let provider = LoopProvider::new()?;
         let mut guard = LoopGuard::new();
-        let system = system_prompt(req.scene);
+        // 项目数据目录摘要（manifest 裁剪）注入系统提示词（ADR-011：省首轮 list 往返）
+        let manifest_summary = data::locate(&req.workspace)
+            .ok()
+            .and_then(|layout| data::read_manifest(&layout).ok())
+            .and_then(|manifest| crate::agent::prompts::manifest_summary(&manifest));
+        let system = system_prompt(req.scene, manifest_summary.as_deref());
         (deps.emit)(AgentEvent::LoopStarted {
             conversation_id: conversation_id.clone(),
             scene: req.scene,

@@ -16,14 +16,23 @@ import {
   BrainIcon,
   DatabaseIcon,
   EyeIcon,
+  FilePenIcon,
+  FileSearchIcon,
+  FileTextIcon,
+  FlaskConicalIcon,
+  LayoutDashboardIcon,
   Loader2Icon,
+  MessageCircleIcon,
   SaveIcon,
   SearchIcon,
   SigmaIcon,
+  Table2Icon,
   TableIcon,
   WrenchIcon,
+  CodeXmlIcon,
 } from "lucide-react";
 import { PromptBar, type PromptBarModelGroup } from "@/components/prompt-bar";
+import { ArtifactSheet } from "@/components/artifact-preview/artifact-sheet";
 import { buildHistoryTurns, useChatStore } from "@/stores/chat";
 import { listModels, listProviders } from "@/lib/agent";
 import { pickFolder } from "@/lib/dialog";
@@ -56,6 +65,7 @@ function TagRow({
   followStream,
   variant,
   mode,
+  inlineExtra,
 }: {
   /** 行首图标（运行态由调用方换为 spinner） */
   icon: ReactNode;
@@ -70,6 +80,8 @@ function TagRow({
   variant: keyof typeof ROW_VARIANTS;
   /** 是否在标题与内容之间添加分隔线 */
   mode: "reasoning" | "tool";
+  /** 行尾附加节点（产物链接 chip 等可交互元素；由调用方自行 stopPropagation） */
+  inlineExtra?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const inlineRef = useRef<HTMLDivElement>(null);
@@ -102,6 +114,7 @@ function TagRow({
         >
           <span className="mt-0.5 inline-block whitespace-nowrap leading-4">{inline}</span>
         </div>
+        {inlineExtra}
       </button>
       {/* 详情：max-height 容器（短内容按实际高度收缩），超出部分鼠标滚轮查看 */}
       {open && detail && (
@@ -122,6 +135,11 @@ const TOOL_META: Record<string, { icon: typeof DatabaseIcon; alias: string }> = 
   describe_stats: { icon: SigmaIcon, alias: "描述统计" },
   gen_chart_config: { icon: BarChart3Icon, alias: "出图表" },
   save_artifact: { icon: SaveIcon, alias: "存产物" },
+  // ack 组（文件与沙箱）
+  read_file: { icon: FileSearchIcon, alias: "读文件" },
+  write_file: { icon: FilePenIcon, alias: "写文件" },
+  run_js: { icon: CodeXmlIcon, alias: "跑 JS" },
+  run_python: { icon: FlaskConicalIcon, alias: "跑 Python" },
 };
 
 /** 从入参 JSON 提取 comment（registry 协议注入的调用理由；缺省/非串/空串返回 undefined） */
@@ -133,8 +151,68 @@ const argsComment = (args: unknown): string | undefined => {
   return undefined;
 };
 
+/** 会产出产物的工具（落盘 .fac/outputs/，args 含 filename） */
+const ARTIFACT_TOOLS = new Set(["save_artifact", "write_file"]);
+
+/** 合法产物类型（与后端 VALID_KINDS 对齐；write_file 固定 data） */
+const ARTIFACT_KINDS: Record<string, { icon: typeof FileTextIcon; label: string }> = {
+  report: { icon: FileTextIcon, label: "报告" },
+  dashboard: { icon: LayoutDashboardIcon, label: "看板" },
+  chart: { icon: BarChart3Icon, label: "图表" },
+  data: { icon: Table2Icon, label: "数据" },
+};
+
+/** 从工具调用入参提取产物目标：产产物工具且 filename 为非空串才返回（kind 非法回退 data） */
+const artifactFromArgs = (call: ToolCallInfo): { filename: string; kind: string } | null => {
+  if (!ARTIFACT_TOOLS.has(call.name) || !call.args || typeof call.args !== "object") return null;
+  const filename = (call.args as Record<string, unknown>)["filename"];
+  if (typeof filename !== "string" || !filename.trim()) return null;
+  const rawKind = (call.args as Record<string, unknown>)["kind"];
+  const kind = typeof rawKind === "string" && rawKind in ARTIFACT_KINDS ? rawKind : "data";
+  return { filename, kind };
+};
+
+/** 产物链接 chip：行尾轻量入口，点击打开右侧产物预览抽屉。
+    TagRow 整行是 button（HTML 禁止嵌套 button），故用 span role=button + stopPropagation；
+    运行中灰置不可点（文件可能尚未落盘），完成/历史可点 */
+function ArtifactChip({ filename, kind, running }: { filename: string; kind: string; running?: boolean }) {
+  const openArtifact = useChatStore((s) => s.openArtifact);
+  const { icon: KindIcon, label } = ARTIFACT_KINDS[kind] ?? ARTIFACT_KINDS.data;
+  if (running) {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center gap-1 rounded bg-foreground/10 px-1.5 py-0.5 opacity-50"
+        title="产物落盘中…"
+      >
+        <KindIcon className="size-3" />
+        <span className="max-w-48 truncate">{filename}</span>
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-foreground/10 px-1.5 py-0.5 outline-none transition-colors hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={(e) => {
+        e.stopPropagation();
+        openArtifact({ filename, kind });
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.stopPropagation();
+        openArtifact({ filename, kind });
+      }}
+      role="button"
+      tabIndex={0}
+      title={`预览产物 ${filename}（${label}）`}
+    >
+      <KindIcon className="size-3" />
+      <span className="max-w-48 truncate">{filename}</span>
+    </span>
+  );
+}
+
 /** 工具调用行：别名 + 单行内容（模型写的调用理由 comment 优先，缺省回退观察摘要）；运行中蓝色 spinner，
-    完成绿色工具图标；点击展开入参 JSON 与观察全文 */
+    完成绿色工具图标；点击展开入参 JSON 与观察全文；产产物工具附行尾产物链接 chip */
 function ToolTag({ call, running, summary, output }: { call: ToolCallInfo; running?: boolean; summary?: string; output?: string }) {
   const meta = TOOL_META[call.name] ?? { icon: WrenchIcon, alias: call.name };
   const icon = running ? (
@@ -142,6 +220,7 @@ function ToolTag({ call, running, summary, output }: { call: ToolCallInfo; runni
   ) : (
     <meta.icon className="size-3.5 shrink-0" />
   );
+  const artifact = artifactFromArgs(call);
   return (
     <TagRow
       mode="tool"
@@ -158,6 +237,7 @@ function ToolTag({ call, running, summary, output }: { call: ToolCallInfo; runni
       followStream={running}
       icon={icon}
       inline={running ? "调用中…" : (argsComment(call.args) ?? summary ?? "")}
+      inlineExtra={artifact && <ArtifactChip filename={artifact.filename} kind={artifact.kind} running={running} />}
       title={meta.alias}
       variant={running ? "toolRunning" : "toolDone"}
     />
@@ -242,11 +322,16 @@ const TurnView = memo(function TurnView({
   );
 });
 
-/** 场景三态（问数 / 看板 / 报表）：输入区模式切换，非会话属性 */
-const SCENE_OPTIONS: { value: Scene; label: string }[] = [
-  { value: "ask", label: "问数" },
-  { value: "dashboard", label: "看板" },
-  { value: "report", label: "报表" },
+/** 场景三态（问数 / 看板 / 报表）：输入框内模式选择控件（PromptBar scenes），非会话属性 */
+const SCENE_OPTIONS: {
+  value: Scene;
+  label: string;
+  icon: typeof FileTextIcon;
+  description: string;
+}[] = [
+  { value: "ask", label: "问数", icon: MessageCircleIcon, description: "对话式提问，直接分析数据" },
+  { value: "dashboard", label: "看板", icon: LayoutDashboardIcon, description: "生成可视化图表看板" },
+  { value: "report", label: "报表", icon: FileTextIcon, description: "生成结构化数据报表" },
 ];
 
 export default function ChatPage() {
@@ -256,7 +341,6 @@ export default function ChatPage() {
   const activeConversationId = useChatStore((s) => s.activeConversationId);
   const error = useChatStore((s) => s.error);
   const clearError = useChatStore((s) => s.clearError);
-  const bootstrap = useChatStore((s) => s.bootstrap);
   const sendMessage = useChatStore((s) => s.sendMessage);
   const addConversation = useChatStore((s) => s.addConversation);
   const addProject = useChatStore((s) => s.addProject);
@@ -264,11 +348,6 @@ export default function ChatPage() {
   const setScene = useChatStore((s) => s.setScene);
   const runs = useChatStore((s) => s.runs);
   const cancelRun = useChatStore((s) => s.cancelRun);
-
-  // 启动时从后端拉取项目树与会话列表（store 内部防重入）
-  useEffect(() => {
-    void bootstrap();
-  }, [bootstrap]);
 
   // IPC 错误 → ding toast（标题短句 + description 放完整信息；错误常驻可手动关闭）
   useEffect(() => {
@@ -341,28 +420,6 @@ export default function ChatPage() {
     });
   };
 
-  /** 场景三态选择器（输入区上方，受控绑定 activeScene） */
-  const sceneSwitch = (
-    <div className="flex items-center gap-1" role="radiogroup" aria-label="任务场景">
-      {SCENE_OPTIONS.map((opt) => (
-        <button
-          aria-pressed={activeScene === opt.value}
-          className={cn(
-            "rounded-full px-2.5 py-1 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-            activeScene === opt.value
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:bg-accent hover:text-foreground",
-          )}
-          key={opt.value}
-          onClick={() => setScene(opt.value)}
-          type="button"
-        >
-          {opt.label}
-        </button>
-      ))}
-    </div>
-  );
-
   // 错误提示已由 ding toast 全局呈现（见上方 effect），页面内不再放横幅
 
   if (!conversation) {
@@ -370,10 +427,12 @@ export default function ChatPage() {
     return (
       <div className="flex h-full items-center justify-center">
         <div className="flex w-full max-w-6xl flex-col gap-3">
-          {sceneSwitch}
           <PromptBar
             placeholder="向数据分析助手提问…"
             apps={[]}
+            scenes={SCENE_OPTIONS}
+            defaultScene={activeScene}
+            onSceneChange={(s) => setScene(s as Scene)}
             modelGroups={modelGroups}
             defaultModel={effectiveModelId}
             onModelChange={setSelectedModelId}
@@ -393,6 +452,8 @@ export default function ChatPage() {
             }}
           />
         </div>
+        {/* 产物预览抽屉（全局唯一实例；空态也可残留打开态，保持显隐一致） */}
+        <ArtifactSheet />
       </div>
     );
   }
@@ -441,7 +502,6 @@ export default function ChatPage() {
           运行中时场景切换禁用，发送按钮切换为"停止"（取消信号式，终态以 loopFinished 为准）。 */}
       <div className="mx-auto w-full max-w-6xl pb-1">
         <div className="mb-2 flex items-center justify-between">
-          {sceneSwitch}
           {running && (
             <button
               className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 px-3 py-1 text-destructive text-xs outline-none transition-colors hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring"
@@ -456,6 +516,9 @@ export default function ChatPage() {
         <PromptBar
           placeholder={running ? "任务进行中…（可点上方停止）" : "向数据分析助手提问…"}
           apps={[]}
+          scenes={SCENE_OPTIONS}
+          defaultScene={activeScene}
+          onSceneChange={(s) => setScene(s as Scene)}
           modelGroups={modelGroups}
           defaultModel={effectiveModelId}
           onModelChange={setSelectedModelId}
@@ -465,6 +528,9 @@ export default function ChatPage() {
           }}
         />
       </div>
+
+      {/* 产物预览抽屉（全局唯一实例）：工具行产物 chip 点击后从右侧滑出 */}
+      <ArtifactSheet />
     </div>
   );
 }

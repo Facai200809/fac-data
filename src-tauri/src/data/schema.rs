@@ -2,7 +2,7 @@
 // 职责：对统一行表示做列类型判定（整列可解析才收窄，否则放宽），
 //       与 reader 的 CSV 列嗅探共用同一口径（计划 02 要点 4 / 计划 03 比较语义共用）。
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::data::reader::Row;
@@ -10,8 +10,9 @@ use crate::data::reader::Row;
 /// 每列类型推断取样的非空值上限
 pub const SAMPLE_LIMIT: usize = 1000;
 
-/// 列类型（解析产物的类型口径，查询比较与描述统计共用）
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// 列类型（解析产物的类型口径，查询比较与描述统计共用；
+/// Deserialize 供 manifest.json 反序列化复用同一类型，计划 005 步骤 03）
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ColumnType {
     Text,
@@ -22,8 +23,8 @@ pub enum ColumnType {
     Unknown,
 }
 
-/// 单列 schema：列名 + 推断类型
-#[derive(Debug, Clone, Serialize)]
+/// 单列 schema：列名 + 推断类型（Deserialize/Clone 供 manifest TableEntry 复用）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ColumnSchema {
     pub name: String,

@@ -1,8 +1,10 @@
-// agent/tools/data_tools.rs：数据接入组 4 工具。
-// list_datasources / inspect_schema / preview_data / query_data——
-// 全部为 data 公开 API 的薄包装：schema 声明 + 入参校验 + 结果 JSON 化。
-// 入参反序列化失败统一归 InvalidArgs 并附原始错误——循环层会把错误文本回传模型自纠
-// （计划 05 要点 2）。limit 常量引用 data 模块同一常量，杜绝双写漂移（计划 05 要点 4）。
+// agent/tools/data_tools.rs：数据接入组 4 工具（ADR-011 注册制工具面）。
+// list_datasources / inspect_schema / sql_query / import_data——
+// 全部为 data 公开 API 薄包装：schema 声明 + 入参校验 + 结果 JSON 化。
+// 数据源 = .fac/manifest.json 注册表 + DuckDB 单一事实源（扫描制与内存查询已废止）。
+// warehouse 句柄经 agent::data_gw 注入（app 层 fac_open 注册），入参反序列化失败统一归
+// InvalidArgs 并附原始错误——循环层会把错误文本回传模型自纠。
+// limit 常量引用 data 模块同一常量，杜绝双写漂移。
 
 use std::sync::OnceLock;
 
@@ -10,6 +12,7 @@ use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::agent::data_gw;
 use crate::agent::tools::static_desc;
 use crate::data;
 use crate::shared::error::AppError;
@@ -20,9 +23,26 @@ fn to_json_string<T: serde::Serialize>(value: &T) -> Result<String, AppError> {
     serde_json::to_string(value).map_err(|e| AppError::Internal(format!("序列化失败: {e}")))
 }
 
+/// 取当前 workspace 的 warehouse 句柄（未注册 = 项目数据页尚未打开过）
+fn warehouse_of(ctx: &ToolContext) -> Result<std::sync::Arc<data::Warehouse>, AppError> {
+    data_gw::warehouse_for(&ctx.workspace).ok_or_else(|| {
+        AppError::Internal("项目 .fac 数据库未就绪（warehouse 未注册），请先打开项目数据页".into())
+    })
+}
+
+/// 取当前项目 manifest（.fac 未初始化 → 空白 manifest，容错无数据项目）
+fn manifest_of(ctx: &ToolContext) -> Result<data::Manifest, AppError> {
+    let layout = match data::locate(&ctx.workspace) {
+        Ok(l) => l,
+        Err(AppError::NotFound(_)) => return Ok(data::Manifest::default()),
+        Err(e) => return Err(e),
+    };
+    data::read_manifest(&layout)
+}
+
 // ─────────────────────────── list_datasources ───────────────────────────
 
-/// 列出 workspace 下全部数据源文件（只 stat 元数据，不读文件内容）
+/// 列出当前项目 .fac manifest 已注册的数据源（表 + 连接 + 脚本）
 pub struct ListDatasourcesTool;
 
 static LIST_DATASOURCES_DESC: OnceLock<ToolDesc> = OnceLock::new();
@@ -33,14 +53,14 @@ impl Tool for ListDatasourcesTool {
         static_desc(
             &LIST_DATASOURCES_DESC,
             "list_datasources",
-            "列出当前项目 workspace 下全部数据源文件（Excel/CSV/JSON）。返回数据源数组 JSON，每项含 id（workspace 相对路径，后续工具入参用它）、name、kind、sizeBytes。不读取文件内容。",
+            "列出当前项目已注册的数据源。返回 JSON：tables（表登记项数组，每项含 name、namespace（origin/derived/metrics）、columns（列 schema）、rowCount、origin（血缘）、importedAt）、connections（外部连接登记数组，脱敏）、scripts（脚本登记数组）。.fac 未初始化或尚未导入任何表时返回空数组。",
             json!({"type": "object", "properties": {}, "additionalProperties": false}),
         )
     }
 
     async fn execute(&self, ctx: &ToolContext, _args: Value) -> Result<ToolOutput, AppError> {
-        let sources = data::scan_workspace(&ctx.workspace)?;
-        Ok(ToolOutput::text_only(to_json_string(&sources)?))
+        let manifest = manifest_of(ctx)?;
+        Ok(ToolOutput::text_only(to_json_string(&manifest)?))
     }
 }
 
@@ -50,10 +70,13 @@ impl Tool for ListDatasourcesTool {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InspectSchemaArgs {
-    source_id: String,
+    table: String,
+    /// 表命名空间，缺省 origin
+    #[serde(default)]
+    namespace: Option<data::TableNamespace>,
 }
 
-/// 查看数据源表结构（列名 + 推断类型）
+/// 查看已注册表的结构（列名 + 类型，manifest 缓存优先）
 pub struct InspectSchemaTool;
 
 static INSPECT_SCHEMA_DESC: OnceLock<ToolDesc> = OnceLock::new();
@@ -64,13 +87,14 @@ impl Tool for InspectSchemaTool {
         static_desc(
             &INSPECT_SCHEMA_DESC,
             "inspect_schema",
-            "查看指定数据源的表结构：列名数组 JSON，每项含 name（列名）与 ty（推断类型 integer/float/boolean/datetime/text/unknown）。数据源类型由取样推断，仅供参考。",
+            "查看指定已注册表的列结构：列数组 JSON，每项含 name（列名）与 ty（推断类型 integer/float/boolean/datetime/text/unknown）。表必须先经 import_data 导入（或 manifest 已登记）；未登记时报错提示先导入。",
             json!({
                 "type": "object",
                 "properties": {
-                    "sourceId": {"type": "string", "description": "数据源 id（list_datasources 返回的 id，workspace 相对路径）"}
+                    "table": {"type": "string", "description": "表名（list_datasources 返回的 name）"},
+                    "namespace": {"type": "string", "enum": ["origin", "derived", "metrics"], "description": "表命名空间，缺省 origin"}
                 },
-                "required": ["sourceId"],
+                "required": ["table"],
                 "additionalProperties": false
             }),
         )
@@ -79,144 +103,129 @@ impl Tool for InspectSchemaTool {
     async fn execute(&self, ctx: &ToolContext, args: Value) -> Result<ToolOutput, AppError> {
         let a: InspectSchemaArgs = serde_json::from_value(args)
             .map_err(|e| AppError::InvalidArgs(format!("inspect_schema 入参错误: {e}")))?;
-        let rows = data::read_rows(&ctx.workspace, &a.source_id)?;
-        let columns = data::inspect(&rows);
-        Ok(ToolOutput::text_only(to_json_string(&columns)?))
+        let namespace = a.namespace.unwrap_or(data::TableNamespace::Origin);
+        let manifest = manifest_of(ctx)?;
+        let entry = manifest
+            .tables
+            .iter()
+            .find(|t| t.namespace == namespace && t.name == a.table)
+            .ok_or_else(|| {
+                AppError::InvalidArgs(format!(
+                    "表未登记: {}（namespace {namespace:?}），先调用 import_data 导入",
+                    a.table
+                ))
+            })?;
+        Ok(ToolOutput::text_only(to_json_string(&entry.columns)?))
     }
 }
 
-// ─────────────────────────── preview_data ───────────────────────────
+// ─────────────────────────── sql_query ───────────────────────────
 
-/// preview_data 入参
+/// sql_query 入参
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PreviewDataArgs {
-    source_id: String,
-    #[serde(default = "default_preview_limit")]
-    limit: usize,
+struct SqlQueryArgs {
+    /// SELECT / WITH 语句（DESCRIBE/SHOW/PRAGMA 元数据语句亦可）
+    sql: String,
 }
 
-/// preview 默认行数（与 data 模块常量同源）
-fn default_preview_limit() -> usize {
-    data::DEFAULT_PREVIEW_LIMIT
-}
+/// 对 DuckDB 单一事实源执行只读 SQL 查询（preview/query 合并升级）
+pub struct SqlQueryTool;
 
-/// 采样预览数据源前 N 行
-pub struct PreviewDataTool;
-
-static PREVIEW_DATA_DESC: OnceLock<ToolDesc> = OnceLock::new();
+static SQL_QUERY_DESC: OnceLock<ToolDesc> = OnceLock::new();
 
 #[async_trait]
-impl Tool for PreviewDataTool {
+impl Tool for SqlQueryTool {
     fn desc(&self) -> &ToolDesc {
         static_desc(
-            &PREVIEW_DATA_DESC,
-            "preview_data",
+            &SQL_QUERY_DESC,
+            "sql_query",
             &format!(
-                "采样预览指定数据源的前 N 行（默认 {}，上限 {}）。返回 QueryResult JSON：columns（结果集列名）、rows（行对象数组）、totalMatched（本次可见总行数）、truncated（是否被截断）。",
-                data::DEFAULT_PREVIEW_LIMIT,
-                data::MAX_PREVIEW_LIMIT
+                "对项目 DuckDB 数据库执行只读 SQL 查询，返回 QueryTable JSON（columns/rows/totalMatched/truncated）。连接为 READ_ONLY：origin 等所有表物理不可写，仅接受 {} 开头的语句；超过 {} 行自动截断（truncated 标记），totalMatched 为截断前总行数。列名以 inspect_schema 结果为准；跨 schema 表用 origin.表名 / derived.表名 / metrics.表名 限定。",
+                data::READ_PREFIX_HINT,
+                data::READ_QUERY_MAX_ROWS
             ),
             json!({
                 "type": "object",
                 "properties": {
-                    "sourceId": {"type": "string", "description": "数据源 id"},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": data::MAX_PREVIEW_LIMIT, "description": "返回行数"}
+                    "sql": {"type": "string", "description": "SELECT/WITH 语句（DuckDB 方言）"}
                 },
-                "required": ["sourceId"],
+                "required": ["sql"],
                 "additionalProperties": false
             }),
         )
     }
 
     async fn execute(&self, ctx: &ToolContext, args: Value) -> Result<ToolOutput, AppError> {
-        let a: PreviewDataArgs = serde_json::from_value(args)
-            .map_err(|e| AppError::InvalidArgs(format!("preview_data 入参错误: {e}")))?;
-        let rows = data::read_rows(&ctx.workspace, &a.source_id)?;
-        let result = data::preview(&rows, a.limit)?;
+        let a: SqlQueryArgs = serde_json::from_value(args)
+            .map_err(|e| AppError::InvalidArgs(format!("sql_query 入参错误: {e}")))?;
+        let warehouse = warehouse_of(ctx)?;
+        let result = warehouse.read_query(&a.sql).await?;
         Ok(ToolOutput::text_only(to_json_string(&result)?))
     }
 }
 
-// ─────────────────────────── query_data ───────────────────────────
+// ─────────────────────────── import_data ───────────────────────────
 
-/// query_data 入参（QueryPlan 形态 + 数据源 id）
+/// import_data 入参
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct QueryDataArgs {
-    source_id: String,
+struct ImportDataArgs {
+    /// workspace 内相对路径（防穿越校验后导入）
+    path: String,
+    /// xlsx/xls 工作表名，缺省取第一个可见 sheet
     #[serde(default)]
-    filters: Vec<data::Filter>,
-    order_by: Option<data::OrderBy>,
-    #[serde(default = "data::default_query_limit")]
-    limit: usize,
-    #[serde(default)]
-    offset: usize,
+    sheet: Option<String>,
 }
 
-/// 结构化查询数据源（过滤 / 排序 / 分页）
-pub struct QueryDataTool;
+/// agent 自助接数：导入 workspace 内文件到 origin 并登记 manifest
+pub struct ImportDataTool;
 
-static QUERY_DATA_DESC: OnceLock<ToolDesc> = OnceLock::new();
+static IMPORT_DATA_DESC: OnceLock<ToolDesc> = OnceLock::new();
 
 #[async_trait]
-impl Tool for QueryDataTool {
+impl Tool for ImportDataTool {
     fn desc(&self) -> &ToolDesc {
         static_desc(
-            &QUERY_DATA_DESC,
-            "query_data",
+            &IMPORT_DATA_DESC,
+            "import_data",
             &format!(
-                "对指定数据源执行结构化查询（过滤 → 排序 → offset/limit），纯内存条件查询、不生成 SQL。返回 QueryResult JSON（columns/rows/totalMatched/truncated），totalMatched 为过滤后总行数，可据此判断是否翻页。类型不匹配的行在过滤时静默出局；引用不存在的列名会报错。limit 默认 {}，上限 {}。",
-                data::DEFAULT_QUERY_LIMIT,
-                data::MAX_QUERY_LIMIT
+                "把 workspace 内的数据文件新建为 origin 数据源并登记（支持 csv/json/xlsx/xls）。path 必须是 workspace 内相对路径（不能引用 workspace 外或穿越路径）。新建语义：归一化表名已存在时报错（更新已有数据源请走应用侧更新入口）。返回导入报告 JSON（table/namespace/rowCount/columns/datasourceId）。文件大小上限 {} MiB。",
+                data::IMPORT_MAX_BYTES / (1024 * 1024)
             ),
             json!({
                 "type": "object",
                 "properties": {
-                    "sourceId": {"type": "string", "description": "数据源 id"},
-                    "filters": {
-                        "type": "array",
-                        "description": "过滤条件数组，全部条件为 AND 关系",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "column": {"type": "string", "description": "列名"},
-                                "op": {"type": "string", "enum": ["eq", "ne", "gt", "ge", "lt", "le", "contains"], "description": "比较操作符；contains 为子串匹配（大小写敏感）"},
-                                "value": {"description": "比较目标值（number/string/boolean）"}
-                            },
-                            "required": ["column", "op", "value"],
-                            "additionalProperties": false
-                        }
-                    },
-                    "orderBy": {
-                        "type": "object",
-                        "properties": {
-                            "column": {"type": "string", "description": "排序列名"},
-                            "desc": {"type": "boolean", "description": "是否降序"}
-                        },
-                        "required": ["column", "desc"],
-                        "additionalProperties": false
-                    },
-                    "limit": {"type": "integer", "minimum": 1, "maximum": data::MAX_QUERY_LIMIT, "description": "返回行数"},
-                    "offset": {"type": "integer", "minimum": 0, "description": "跳过行数"}
+                    "path": {"type": "string", "description": "workspace 内数据文件相对路径"},
+                    "sheet": {"type": "string", "description": "xlsx/xls 工作表名，缺省取第一个可见 sheet"}
                 },
-                "required": ["sourceId"],
+                "required": ["path"],
                 "additionalProperties": false
             }),
         )
     }
 
     async fn execute(&self, ctx: &ToolContext, args: Value) -> Result<ToolOutput, AppError> {
-        let a: QueryDataArgs = serde_json::from_value(args)
-            .map_err(|e| AppError::InvalidArgs(format!("query_data 入参错误: {e}")))?;
-        let plan = data::QueryPlan {
-            filters: a.filters,
-            order_by: a.order_by,
-            limit: a.limit,
-            offset: a.offset,
-        };
-        let rows = data::read_rows(&ctx.workspace, &a.source_id)?;
-        let result = data::query(&rows, &plan)?;
-        Ok(ToolOutput::text_only(to_json_string(&result)?))
+        let a: ImportDataArgs = serde_json::from_value(args)
+            .map_err(|e| AppError::InvalidArgs(format!("import_data 入参错误: {e}")))?;
+        // 安全边界：仅 workspace 内文件（resolve 做防目录穿越与符号链接逃逸校验）
+        let abs = data::resolve(&ctx.workspace, &a.path)?;
+        let layout = data::locate(&ctx.workspace)?;
+        let warehouse = warehouse_of(ctx)?;
+        let report = data::import_and_register(
+            &warehouse,
+            &layout,
+            data::ImportRequest {
+                source: data::ImportSource::FilePath {
+                    path: abs,
+                    sheet: a.sheet,
+                },
+                // agent 新建导入不指定数据源命名（name 缺省取文件 stem，alias 空）
+                name: None,
+                alias: None,
+            },
+        )
+        .await?;
+        Ok(ToolOutput::text_only(to_json_string(&report)?))
     }
 }

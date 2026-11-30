@@ -1,5 +1,5 @@
 // agent/tools/output_tools.rs：产物组 save_artifact。
-// 把 AI 产物落盘 workspace 约定目录 `.facadata/outputs/`（ADR-006）并回传 ArtifactRef。
+// 把 AI 产物落盘 workspace 约定目录 `.fac/outputs/`（ADR-006）并回传 ArtifactRef。
 // filename 白名单校验拒绝任何路径成分——与 data::resolve 同属「路径收口」纪律，
 // workspace 其余区域（用户数据文件）工具不可写（计划 06 要点 2）。
 
@@ -51,7 +51,7 @@ pub(crate) fn validate_filename(filename: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-/// save_artifact：把产物内容写入 `.facadata/outputs/<filename>` 并回传 ArtifactRef
+/// save_artifact：把产物内容写入 `.fac/outputs/<filename>` 并回传 ArtifactRef
 pub struct SaveArtifactTool;
 
 static SAVE_ARTIFACT_DESC: OnceLock<ToolDesc> = OnceLock::new();
@@ -62,7 +62,7 @@ impl Tool for SaveArtifactTool {
         static_desc(
             &SAVE_ARTIFACT_DESC,
             "save_artifact",
-            "把 AI 产物（报告 / 看板导出 / 图表配置 / 数据文件）保存到项目 workspace 的 .facadata/outputs/ 目录，返回落盘相对路径与产物类型。filename 只允许纯文件名（禁含路径分隔符）。",
+            "把 AI 产物（报告 / 看板导出 / 图表配置 / 数据文件）保存到项目 workspace 的 .fac/outputs/ 目录，返回落盘相对路径与产物类型。filename 只允许纯文件名（禁含路径分隔符）。",
             json!({
                 "type": "object",
                 "properties": {
@@ -91,7 +91,7 @@ impl Tool for SaveArtifactTool {
         let path = dir.join(&a.filename);
         let bytes = a.content.len();
         std::fs::write(&path, &a.content)?;
-        let rel_path = format!(".facadata/outputs/{}", a.filename);
+        let rel_path = format!(".fac/outputs/{}", a.filename);
         tracing::info!(path = %rel_path, bytes, "AI 产物已落盘");
         Ok(ToolOutput {
             text: format!("产物已保存: {rel_path}（{bytes} 字节，类型 {}）", a.kind),
@@ -145,7 +145,7 @@ mod tests {
         assert!(matches!(out, AppError::InvalidArgs(_)));
     }
 
-    /// 合法保存：写入 .facadata/outputs/ 并回传 ArtifactRef
+    /// 合法保存：写入 .fac/outputs/ 并回传 ArtifactRef
     #[tokio::test]
     async fn test_save_artifact_writes_outputs_dir() {
         let tmp = tempfile::tempdir().expect("tempdir");
@@ -161,13 +161,13 @@ mod tests {
             )
             .await
             .expect("save ok");
-        let saved = tmp.path().join(".facadata").join("outputs").join("report.md");
+        let saved = tmp.path().join(".fac").join("outputs").join("report.md");
         assert_eq!(
             std::fs::read_to_string(&saved).expect("read"),
             "# hi"
         );
         assert_eq!(out.artifacts.len(), 1);
-        assert_eq!(out.artifacts[0].path, ".facadata/outputs/report.md");
+        assert_eq!(out.artifacts[0].path, ".fac/outputs/report.md");
         assert_eq!(out.artifacts[0].kind, "report");
     }
 }

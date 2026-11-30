@@ -63,6 +63,16 @@ export interface RunToolCall {
   summary?: string;
 }
 
+/** 产物预览目标（抽屉渲染与内容拉取的唯一依据；workspaceRoot 在 openArtifact 时一次性解析固化） */
+export interface ArtifactPreviewTarget {
+  /** 产物纯文件名（.fac/outputs/ 下） */
+  filename: string;
+  /** 产物类型（report / dashboard / chart / data） */
+  kind: string;
+  /** 项目本地文件夹绝对路径（点击时由 activeConversation 解析，不随会话切换漂移） */
+  workspaceRoot: string;
+}
+
 /** 运行态的一轮：assistant 文本 + reasoning + 该轮发起的工具调用（与历史轮次渲染同构） */
 export interface RunTurn {
   /** 本轮正文（增量追加） */
@@ -212,6 +222,12 @@ interface ChatState {
   handleAgentEvent: (ev: AgentEvent) => void;
   /** 取消当前会话循环 */
   cancelRun: (conversationId: string) => void;
+  /** 产物预览目标（null = 抽屉关闭；openArtifact 解析失败时写 error 并保持关闭） */
+  artifactPreview: ArtifactPreviewTarget | null;
+  /** 打开产物预览抽屉（filename/kind 来自工具调用 args；workspaceRoot 由当前选中会话解析） */
+  openArtifact: (target: { filename: string; kind: string }) => void;
+  /** 关闭产物预览抽屉 */
+  closeArtifact: () => void;
 }
 
 /** 会话事件流 unlisten 句柄（模块级持有：懒挂载 + 会话删除清理，组件卸载不清） */
@@ -291,6 +307,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   error: null,
   activeScene: "ask",
   runs: {},
+  artifactPreview: null,
 
   bootstrap: async () => {
     // 防重入：拉取中或已有数据时跳过（StrictMode 双调用也安全）
@@ -544,6 +561,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           };
         }
         // loopStarted / loopStep：运行态由 sendMessage 与流式事件维护，无需额外状态
+        // conversationRenamed：首轮结束自动命名完成，刷新侧边栏会话标题
+        case "conversationRenamed":
+          return {
+            conversations: s.conversations.map((c) => (c.id === cid ? { ...c, title: ev.title } : c)),
+          };
         default:
           return {};
       }
@@ -556,4 +578,18 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       set({ error: err instanceof Error ? err.message : String(err) });
     });
   },
+
+  openArtifact: ({ filename, kind }) => {
+    // 解析当前选中会话所属项目的本地文件夹路径（点击时固化，后续会话切换不影响已开抽屉）
+    const cid = get().activeConversationId;
+    const conv = cid ? get().conversations.find((c) => c.id === cid) : null;
+    const project = conv ? get().projects.find((p) => p.id === conv.projectId) : null;
+    if (!project?.path) {
+      set({ error: "无法定位产物所在项目（当前会话缺少项目路径）" });
+      return;
+    }
+    set({ artifactPreview: { filename, kind, workspaceRoot: project.path } });
+  },
+
+  closeArtifact: () => set({ artifactPreview: null }),
 }));

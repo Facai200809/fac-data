@@ -1,8 +1,8 @@
-// data/datasource.rs：数据源发现与路径安全反解。
-// 职责：扫描 workspace 内支持的数据文件（Excel/CSV/JSON）形成数据源列表；
-//       数据源 id（workspace 相对路径）反解为绝对路径时做防目录穿越校验。
-// 数据源发现 = 扫描 workspace（ADR-006：workspace 是用户分析数据的落盘目录），
-// 用户把文件放进文件夹即成为数据源，首包不做"数据源注册"机制。
+// data/datasource.rs：数据源 id 路径安全反解。
+// 职责：数据源 id（workspace 相对路径）反解为绝对路径时做防目录穿越校验——
+//       origin 文件定位（导入血缘校验、ack read_file 收口）共用本入口。
+// 数据源发现已由扫描制（scan_workspace，ADR-006）改为 .fac manifest 注册制（ADR-011，
+// 见 fac.rs）；扫描逻辑随 manifest 注册制废止删除。
 
 use std::path::{Component, Path, PathBuf};
 
@@ -32,33 +32,6 @@ impl DataKind {
             _ => None,
         }
     }
-}
-
-/// 数据源：workspace 内一个可解析的数据文件
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DataSource {
-    /// 唯一标识 = workspace 相对路径（POSIX 分隔符），如 `sales/2026.xlsx`
-    pub id: String,
-    /// 文件名（含扩展名）
-    pub name: String,
-    pub kind: DataKind,
-    pub size_bytes: u64,
-}
-
-/// 递归扫描 workspace 下支持的数据文件，跳过 `.facadata/` 与隐藏条目，
-/// 按 id 字典序稳定输出。扫描只 stat 元数据，不读文件内容。
-pub fn scan_workspace(workspace: &Path) -> Result<Vec<DataSource>, AppError> {
-    if !workspace.is_dir() {
-        return Err(AppError::InvalidPath(format!(
-            "workspace 不是有效目录: {}",
-            workspace.display()
-        )));
-    }
-    let mut sources = Vec::new();
-    scan_dir(workspace, workspace, &mut sources)?;
-    sources.sort_by(|a, b| a.id.cmp(&b.id));
-    Ok(sources)
 }
 
 /// 将数据源 id（相对路径）反解为绝对路径。
@@ -100,82 +73,9 @@ pub fn resolve(workspace: &Path, source_id: &str) -> Result<PathBuf, AppError> {
     Ok(canonical)
 }
 
-/// 递归扫描单个目录：隐藏条目（含 `.facadata/`）整树跳过，文件按扩展名筛选。
-fn scan_dir(root: &Path, dir: &Path, out: &mut Vec<DataSource>) -> Result<(), AppError> {
-    let entries = std::fs::read_dir(dir)?;
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with('.') {
-            continue;
-        }
-        let path = entry.path();
-        if path.is_dir() {
-            scan_dir(root, &path, out)?;
-            continue;
-        }
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_string());
-        let Some(ext) = ext else { continue };
-        let Some(kind) = DataKind::from_extension(&ext) else {
-            continue;
-        };
-        let size_bytes = entry.metadata()?.len();
-        out.push(DataSource {
-            id: relative_id(root, &path),
-            name,
-            kind,
-            size_bytes,
-        });
-    }
-    Ok(())
-}
-
-/// 计算 path 相对 root 的 POSIX 分隔符路径字符串（数据源 id 的唯一形态）。
-fn relative_id(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// 扫描发现 csv/json 文件、跳过隐藏条目与 .facadata、按 id 字典序稳定输出
-    #[test]
-    fn test_scan_workspace_finds_supported_files_sorted() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let ws = tmp.path();
-        std::fs::create_dir_all(ws.join("sub").join(".facadata")).expect("mkdir");
-        std::fs::write(ws.join("b.csv"), "a\n1\n").expect("write");
-        std::fs::write(ws.join("a.json"), "[]").expect("write");
-        std::fs::write(ws.join("sub").join("c.xlsx"), "").expect("write");
-        std::fs::write(ws.join("sub").join(".facadata").join("x.csv"), "").expect("write");
-        std::fs::write(ws.join(".hidden.csv"), "").expect("write");
-        std::fs::write(ws.join("note.txt"), "").expect("write");
-
-        let sources = scan_workspace(ws).expect("scan");
-        let ids: Vec<&str> = sources.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, vec!["a.json", "b.csv", "sub/c.xlsx"]);
-        assert_eq!(sources[0].kind, DataKind::Json);
-        assert_eq!(sources[1].kind, DataKind::Csv);
-        assert_eq!(sources[2].kind, DataKind::Excel);
-    }
-
-    /// 非目录 workspace 报 InvalidPath
-    #[test]
-    fn test_scan_workspace_rejects_non_dir() {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let file = tmp.path().join("f.csv");
-        std::fs::write(&file, "").expect("write");
-        assert!(matches!(
-            scan_workspace(&file),
-            Err(AppError::InvalidPath(_))
-        ));
-    }
 
     /// resolve：合法 id 反解成功；`..` 穿越与绝对路径 id 拒绝；不存在 → NotFound
     #[test]

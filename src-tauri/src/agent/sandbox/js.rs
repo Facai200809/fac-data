@@ -293,12 +293,15 @@ mod tests {
         );
     }
 
-    /// fetch 桥接：可调用且传输失败以 JS 异常形式可捕获（127.0.0.1:9 必然连接失败）
+    /// fetch 桥接：可调用且传输失败以 JS 异常形式可捕获。
+    /// 用非法 URL 使 reqwest 在请求构建阶段即失败——CI/容器环境的透明代理会对任意
+    /// HTTP 目标（含未监听端口与本机真实监听）返回合成响应，"连接失败"断言不确定；
+    /// 非法 URL 不经过网络，任何环境下都确定抛错且走同一异常浮出路径。
     #[tokio::test]
     async fn test_run_fetch_error_catchable() {
         let code = r#"
             try {
-                await fetch('http://127.0.0.1:9/unreachable');
+                await fetch('http://[invalid-host');
                 result = 'unexpected-ok';
             } catch (e) {
                 result = 'caught';

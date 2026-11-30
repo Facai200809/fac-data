@@ -32,7 +32,7 @@ pub async fn list(db: &DatabaseConnection) -> Result<Vec<ProjectDto>, AppError> 
 
 /// 创建项目：workspace 路径非空校验 → path 查重（重复返回 DuplicatePath）
 /// → 生成 uuid id、name 空则取 path 末级目录名兜底 → 落库。
-/// 注意：`.facadata/outputs` 目录创建不在本层，由 app 层调用 shared::workspace。
+/// 注意：`.fac` 骨架目录创建不在本层，由 app 层调用 data::ensure_skeleton。
 pub async fn create(db: &DatabaseConnection, input: CreateProjectInput) -> Result<ProjectDto, AppError> {
     let path = input.path.trim().to_string();
     if path.is_empty() {

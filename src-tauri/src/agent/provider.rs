@@ -165,6 +165,21 @@ impl LoopProvider {
         }
     }
 
+    /// 单轮非流式补全（会话自动命名等旁路小任务）：无工具、无流式回调，
+    /// 返回模型首段文本（可能为空串）。复用 resolve_target 的端点/鉴权覆写逻辑。
+    pub async fn complete_once(&self, cfg: &LlmConfigDto, system: &str, user_text: &str) -> Result<String, AppError> {
+        let target = self.resolve_target(cfg).await?;
+        let req = ChatRequest::from_messages(vec![AgentMessage::User(user_text.to_string()).to_genai()])
+            .with_system(system);
+        let options = ChatOptions::default().with_capture_content(true);
+        let res = self
+            .client
+            .exec_chat(target, req, Some(&options))
+            .await
+            .map_err(|e| AppError::Internal(format!("模型调用失败: {e}")))?;
+        Ok(res.first_text().unwrap_or_default().to_string())
+    }
+
     /// 配置 → ServiceTarget：先走 genai 默认解析（环境变量），再按用户配置覆写
     /// endpoint（base_url）与 auth（api_key）。两者皆 None 时即默认解析结果。
     async fn resolve_target(&self, cfg: &LlmConfigDto) -> Result<ServiceTarget, AppError> {

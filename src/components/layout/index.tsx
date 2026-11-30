@@ -4,6 +4,7 @@
  *   卡片内：极光光晕层 → 侧边菜单 / 顶栏（拖拽区）/ 内容出口
  * 菜单由 routes.tsx 的配置驱动（与路由树同源）。
  */
+import { useEffect } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { Moon, Minus, Plus, Settings, Sun, SunMoon, X, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import styles from "./index.module.css";
 import LogoLight from "@/assets/svgs/white-full-text-logo.svg";
 import LogoDark from "@/assets/svgs/black-full-text-logo.svg";
 import { useResolvedTheme } from "@/hooks/use-resolved-theme";
+import { useChatStore } from "@/stores/chat";
 import { Sidebar, modeFromPath } from "./aside/aside";
 
 
@@ -131,6 +133,12 @@ export function RootLayout() {
   const pathname = useLocation().pathname;
   // dock 选中态由当前路由反推，保证与 URL 一致（/settings 等页面无选中项）
   const mode = modeFromPath(pathname);
+  // 项目树启动加载上移到布局层：对话/数据源/仪表板/报告各域树都依赖项目列表
+  // （store 内部防重入）
+  const bootstrap = useChatStore((s) => s.bootstrap);
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
 
   return (
     /* 窗口即卡片（ADR-005 后续调整）：原生磨砂 + 系统阴影由 tauri.conf.json

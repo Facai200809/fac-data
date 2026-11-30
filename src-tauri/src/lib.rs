@@ -44,8 +44,20 @@ pub fn run() {
             app::agent::conf_model_delete,
             app::agent::conf_model_set_default,
             app::agent::llm_models_list,
+            app::artifact::artifact_read,
+            app::datasource::fac_open,
+            app::datasource::fac_list_tables,
+            app::datasource::fac_list_datasources,
+            app::datasource::fac_import_file,
+            app::datasource::fac_drop_table,
+            app::datasource::fac_update_datasource,
+            app::datasource::fac_preview_table,
+            app::datasource::fac_add_connection,
+            app::datasource::fac_list_connections,
+            app::datasource::fac_remove_connection,
         ])
         .manage(app::agent::LoopManager::default())
+        .manage(app::datasource::FacManager::default())
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

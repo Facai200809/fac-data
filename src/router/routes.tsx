@@ -16,8 +16,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   LayoutDashboard,
   Database,
-  Upload,
-  Cable,
   FileSearch,
   FileText,
   MessageSquare,
@@ -26,8 +24,7 @@ import {
 
 import DashboardPage from "@/pages/dashboard";
 import ChatPage from "@/pages/chat";
-import DataImportPage from "@/pages/data/import";
-import ConnectionsPage from "@/pages/data/connections";
+import DataSourcesPage from "@/pages/data";
 import AnalysisPage from "@/pages/analysis";
 import ReportPage from "@/pages/report";
 import SettingsPage from "@/pages/settings";
@@ -63,23 +60,11 @@ export const appRoutes: AppRoute[] = [
     element: <DashboardPage />,
   },
   {
+    // 数据源主页面：侧边栏选中的数据源预览；导入为对话框表单（无独立路由）
     path: "/data",
-    title: "数据",
+    title: "数据源",
     icon: Database,
-    children: [
-      {
-        path: "/data/import",
-        title: "数据导入",
-        icon: Upload,
-        element: <DataImportPage />,
-      },
-      {
-        path: "/data/connections",
-        title: "数据库连接",
-        icon: Cable,
-        element: <ConnectionsPage />,
-      },
-    ],
+    element: <DataSourcesPage />,
   },
   {
     path: "/analysis",

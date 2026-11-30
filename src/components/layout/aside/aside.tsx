@@ -1,6 +1,6 @@
 /**
  * 侧边栏（aside）：常驻侧栏 + 收起后的悬停抽屉。
- *   - SidebarContent：侧栏内容（chat 模式为项目/会话树 + 底部 AppDock），
+ *   - SidebarContent：侧栏内容（按 dock mode 分发各域树 + 底部 AppDock），
  *     常驻侧栏与收起后的抽屉共用
  *   - Sidebar / CollapsedSidebar：两种呈现形态
  * dock mode ↔ 路由映射也归口在此（modeFromPath 供布局层反推选中态）。
@@ -14,11 +14,14 @@ import { useChatStore } from "@/stores/chat";
 import { pickFolder } from "@/lib/dialog";
 import { AppDock, type AppMode } from "./app-dock";
 import { ConversationTree } from "@/components/chat/conversation-tree";
+import { DataSourceTree } from "@/components/data/datasource-tree";
+import { DashboardTree } from "@/components/dashboard/dashboard-tree";
+import { ReportTree } from "@/components/report/report-tree";
 
 /** dock mode ↔ 路由映射：dock 选中态由 URL 反推，点击跳转到对应页面 */
 const MODE_TO_PATH: Record<AppMode, string> = {
   chat: "/chat",
-  data: "/data/import",
+  data: "/data",
   dashboard: "/dashboard",
   report: "/report",
 };
@@ -81,7 +84,7 @@ const SidebarContent = ({
 
   return (
     <>
-      {/* 对话模式：上方内容区展示 project / conversation 树 */}
+      {/* 内容区按 dock mode 分发各域树（业务组装在各域树组件内） */}
       {mode === "chat" ? (
         <ConversationTree
           projects={projects}
@@ -99,9 +102,15 @@ const SidebarContent = ({
           onRemoveConversation={removeConversation}
           className="min-h-0 flex-1 overflow-y-auto"
         />
+      ) : mode === "data" ? (
+        <DataSourceTree className="min-h-0 flex-1 overflow-y-auto" />
+      ) : mode === "dashboard" ? (
+        <DashboardTree className="min-h-0 flex-1 overflow-y-auto" />
+      ) : mode === "report" ? (
+        <ReportTree className="min-h-0 flex-1 overflow-y-auto" />
       ) : (
         <div className="flex flex-col gap-2 min-h-0 flex-1">
-          {/* 其他模式的内容区（待实现） */}
+          {/* 其他模式（/settings 等）无侧栏内容 */}
         </div>
       )}
       {/* 功能导航，类似APP底部导航栏；expanded 时按钮为收起，收起后抽屉里按钮为展开 */}

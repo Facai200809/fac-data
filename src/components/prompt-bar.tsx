@@ -1,25 +1,20 @@
 "use client";
 
+// 会话输入区：基于 HextaUI prompt-input 组件骨架（src/components/prompt-input/），
+// 业务功能（模型分组 / 项目归属 / 审批开关 / 语音）沿用原有实现接入。
 import {
-  ArrowUpIcon,
-  CalendarIcon,
+  BotIcon,
   ChevronDownIcon,
-  FileTextIcon,
   FolderIcon,
   FolderPlusIcon,
-  ImageIcon,
-  LinkIcon,
+  HandIcon,
+  PaperclipIcon,
   type LucideIcon,
-  MailIcon,
   MicIcon,
-  PlusIcon,
   ShieldCheckIcon,
-  ShieldIcon,
-  SquareKanbanIcon,
-  XIcon,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import {
   Menu,
   MenuGroup,
@@ -31,6 +26,19 @@ import {
   MenuTrigger,
 } from "@/components/ui/menu";
 import { cn } from "@/lib/utils";
+import {
+  PromptInput,
+  PromptInputActions,
+  PromptInputAttachments,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputInset,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+  usePromptInput,
+  type PromptMessage,
+} from "@/components/prompt-input/prompt-input";
 
 export interface PromptBarModel {
   id: string;
@@ -59,16 +67,27 @@ export interface PromptBarProject {
   path?: string;
 }
 
+/** 任务场景选项（问数 / 看板 / 报表等，渲染为工具行内的模式选择控件） */
+export interface PromptBarScene {
+  value: string;
+  label: string;
+  icon?: LucideIcon;
+  description?: string;
+}
+
 export interface PromptBarAttachment {
   id: string;
   name: string;
-  kind: "file" | "image" | "link";
+  kind: "file" | "image";
 }
+
+/** 审批级别：manual=手动审批 / auto=自动审批 / full=完全访问 */
+export type ApprovalLevel = "manual" | "auto" | "full";
 
 export interface PromptBarSendPayload {
   text: string;
   model: string;
-  approval: boolean;
+  approval: ApprovalLevel;
   apps: string[];
   attachments: PromptBarAttachment[];
 }
@@ -89,7 +108,14 @@ export interface PromptBarProps {
   onProjectChange?: (projectId: string) => void;
   /** "创建项目"选项回调（点击弹出文件夹选择器等，由调用方实现） */
   onCreateProject?: () => void;
-  defaultApproval?: boolean;
+  /** 任务场景列表（空 = 不渲染场景选择控件） */
+  scenes?: PromptBarScene[];
+  /** 默认选中的场景 value（页面级共享选中态） */
+  defaultScene?: string;
+  /** 场景选中回调 */
+  onSceneChange?: (scene: string) => void;
+  /** 默认审批级别（manual=手动审批 / auto=自动审批 / full=完全访问） */
+  defaultApproval?: ApprovalLevel;
   transcript?: string;
   onSend?: (payload: PromptBarSendPayload) => void;
   className?: string;
@@ -97,25 +123,16 @@ export interface PromptBarProps {
 
 const defaultModelGroups: PromptBarModelGroup[] = [];
 
-const defaultApps: PromptBarApp[] = [
-  { id: "calendar", name: "Calendar", icon: CalendarIcon, tint: "text-sky-600 dark:text-sky-400" },
-  { id: "mail", name: "Mail", icon: MailIcon, tint: "text-rose-600 dark:text-rose-400" },
-  { id: "files", name: "Files", icon: FolderIcon, tint: "text-amber-600 dark:text-amber-400" },
-  { id: "tracker", name: "Tracker", icon: SquareKanbanIcon, tint: "text-violet-600 dark:text-violet-400" },
-];
+const defaultApps: PromptBarApp[] = [];
 
-const fakeFiles: Record<PromptBarAttachment["kind"], string[]> = {
-  file: ["q3-brief.pdf", "offsite-notes.md", "budget-v2.xlsx"],
-  image: ["moodboard.png", "whiteboard.jpg"],
-  link: ["pinecrest.io/pricing", "docs.halyard.dev"],
-};
-
-const kindIcon = { file: FileTextIcon, image: ImageIcon, link: LinkIcon } as const;
-const spring = { type: "spring", stiffness: 480, damping: 36 } as const;
 const easeOut = [0.23, 1, 0.32, 1] as const;
 const press = "transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.97]";
 const menuMotion =
   "transition-[scale,opacity] duration-150 ease-out data-ending-style:scale-95 data-starting-style:scale-95 data-ending-style:opacity-0 data-starting-style:opacity-0";
+const toolBtn = cn(
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-muted-foreground text-xs outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent data-popup-open:text-foreground",
+  press,
+);
 
 export function PromptBar({
   placeholder = "Ask anything or attach a file…",
@@ -123,20 +140,20 @@ export function PromptBar({
   defaultModel,
   onModelChange,
   apps = defaultApps,
-  defaultApps: initialApps = ["calendar", "mail"],
+  defaultApps: initialApps = [],
   projects = [],
   defaultProject,
   onProjectChange,
   onCreateProject,
-  defaultApproval = true,
+  scenes = [],
+  defaultScene,
+  onSceneChange,
+  defaultApproval = "manual",
   transcript = "Find a 30 minute slot with Priya next week and draft the invite.",
   onSend,
   className,
 }: PromptBarProps) {
   const reduce = useReducedMotion();
-  const inputId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState("");
   const [model, setModel] = useState(defaultModel ?? "");
   const [project, setProject] = useState(defaultProject ?? projects[0]?.id ?? "");
   const selectedProject = projects.find((p) => p.id === project);
@@ -148,289 +165,165 @@ export function PromptBar({
   useEffect(() => {
     if (defaultModel !== undefined) setModel(defaultModel);
   }, [defaultModel]);
-  const [approval, setApproval] = useState(defaultApproval);
+  const [approval, setApproval] = useState<ApprovalLevel>(defaultApproval);
   const [active, setActive] = useState<string[]>(initialApps);
-  const [attachments, setAttachments] = useState<PromptBarAttachment[]>([]);
   const [recording, setRecording] = useState(false);
-  const [sent, setSent] = useState(0);
-  const counter = useRef(0);
+  const [scene, setScene] = useState(defaultScene ?? scenes[0]?.value ?? "");
+  // defaultScene 变化时同步选中态（页面级选中态为唯一事实源）
+  useEffect(() => {
+    if (defaultScene !== undefined) setScene(defaultScene);
+  }, [defaultScene]);
 
-  const canSend = text.trim().length > 0 && !recording;
+  const hasFooter = projects.length > 0 || onCreateProject;
   const current = modelGroups.flatMap((g) => g.models).find((m) => m.id === model);
 
-  useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "0px";
-    el.style.height = `${Math.min(el.scrollHeight, 336)}px`;
-  }, [text]);
-
-  const attach = (kind: PromptBarAttachment["kind"]) => {
-    const pool = fakeFiles[kind];
-    const name = pool[counter.current % pool.length] ?? kind;
-    counter.current += 1;
-    setAttachments((a) => [...a, { id: `${kind}-${counter.current}`, name, kind }]);
+  const handleSend = (message: PromptMessage) => {
+    onSend?.({
+      text: message.text,
+      model,
+      approval,
+      apps: active,
+      attachments: message.files.map((f) => ({
+        id: f.id,
+        name: f.name,
+        kind: f.type.startsWith("image/") ? "image" : "file",
+      })),
+    });
   };
-
-  const send = () => {
-    if (!canSend) return;
-    onSend?.({ text: text.trim(), model, approval, apps: active, attachments });
-    setText("");
-    setAttachments([]);
-    setSent((s) => s + 1);
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send();
-    }
-  };
-
-  const stopRecording = (keep: boolean) => {
-    setRecording(false);
-    if (keep) {
-      setText((t) => (t ? `${t.trimEnd()} ${transcript}` : transcript));
-      requestAnimationFrame(() => textareaRef.current?.focus());
-    }
-  };
-
-  const toolBtn = cn(
-    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-muted-foreground text-xs outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent data-popup-open:text-foreground",
-    press,
-  );
 
   return (
     <div className={cn("w-full", className)}>
-      <div className="@container rounded-2xl border bg-card p-2 shadow-xs/5 transition-[box-shadow] duration-150 has-[textarea:focus-visible]:shadow-md">
-        <AnimatePresence initial={false}>
-          {attachments.length > 0 && (
-            <motion.ul
-              animate={{ height: "auto", opacity: 1 }}
-              className="flex flex-wrap gap-1.5 overflow-hidden px-1"
-              exit={{ height: 0, opacity: 0 }}
-              initial={{ height: 0, opacity: 0 }}
-              transition={spring}
-            >
-              <AnimatePresence initial={false} mode="popLayout">
-                {attachments.map((a) => {
-                  const Icon = kindIcon[a.kind];
-                  return (
-                    <motion.li
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="mt-1 mb-1.5 flex items-center gap-1.5 rounded-lg border bg-background py-1 ps-2 pe-1 text-xs"
-                      exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.12 } }}
-                      initial={reduce ? false : { opacity: 0, scale: 0.95 }}
-                      key={a.id}
-                      layout
-                      transition={spring}
-                    >
-                      <Icon className="size-3.5 text-muted-foreground" />
-                      <span className="max-w-36 truncate">{a.name}</span>
-                      <button
-                        aria-label={`Remove ${a.name}`}
-                        className={cn(
-                          "relative grid size-5 place-items-center rounded-md text-muted-foreground outline-none after:absolute after:-inset-1.5 hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-                          press,
-                        )}
-                        onClick={() => setAttachments((list) => list.filter((x) => x.id !== a.id))}
-                        type="button"
+      <PromptInput
+        disabled={recording}
+        onSubmit={handleSend}
+        maxFiles={10}
+        layout="expanded"
+        globalDrop
+      >
+        {/* 无 meta 行时去掉外层灰底，仅保留输入体 */}
+        <PromptInputInset bare={!hasFooter}>
+          <PromptInputBody data-dictating={recording ? "" : undefined}>
+            <PromptInputAttachments />
+
+            <PromptInputTools>
+              <PlusButton />
+              <PillSelect
+                label="任务场景"
+                options={scenes}
+                value={scene}
+                onChange={(v) => {
+                  setScene(v);
+                  onSceneChange?.(v);
+                }}
+              />
+              <PillSelect
+                label="审批"
+                options={APPROVAL_OPTIONS}
+                value={approval}
+                onChange={(v) => setApproval(v as ApprovalLevel)}
+              />
+            </PromptInputTools>
+
+            <PromptInputTextarea
+              placeholder={recording ? "Listening…" : placeholder}
+              className="min-h-16"
+              onKeyDown={(e) => {
+                // 录音期间禁止发送
+                if (recording && e.key === "Enter") e.preventDefault();
+              }}
+            />
+
+            <PromptInputActions>
+              <Menu>
+                <MenuTrigger className={toolBtn}>
+                  <span className="font-medium">{current?.name ?? "模型"}</span>
+                  <ChevronDownIcon className="size-3.5 transition-[rotate] duration-200 ease-out in-data-popup-open:rotate-180" />
+                </MenuTrigger>
+                <MenuPopup align="end" className={cn("min-w-52", menuMotion)} side="top" sideOffset={8}>
+                  {modelGroups.length === 0 ? (
+                    <MenuGroup>
+                      <MenuGroupLabel>模型</MenuGroupLabel>
+                      <MenuItem disabled>尚未配置模型</MenuItem>
+                    </MenuGroup>
+                  ) : (
+                    modelGroups.map((group) => (
+                      <MenuGroup key={group.id}>
+                        <MenuGroupLabel>{group.label}</MenuGroupLabel>
+                        <MenuRadioGroup
+                          onValueChange={(v) => {
+                            setModel(String(v));
+                            onModelChange?.(String(v));
+                          }}
+                          value={model}
+                        >
+                          {group.models.map((m) => (
+                            <MenuRadioItem key={m.id} value={m.id}>
+                              <span className="flex w-full items-center justify-between gap-4">
+                                {m.name}
+                                {m.hint && <span className="text-muted-foreground text-xs">{m.hint}</span>}
+                              </span>
+                            </MenuRadioItem>
+                          ))}
+                        </MenuRadioGroup>
+                      </MenuGroup>
+                    ))
+                  )}
+                </MenuPopup>
+              </Menu>
+              <VoiceButton
+                recording={recording}
+                setRecording={setRecording}
+                transcript={transcript}
+              />
+              <PromptInputSubmit />
+            </PromptInputActions>
+          </PromptInputBody>
+
+          {/* 底部 meta 行：会话归属项目选择 */}
+          {(projects.length > 0 || onCreateProject) && (
+            <PromptInputFooter>
+              <Menu>
+                <MenuTrigger className={toolBtn}>
+                  <FolderIcon className="size-3.5" />
+                  <span className="font-medium">{selectedProject?.name ?? "选择项目"}</span>
+                  <ChevronDownIcon className="size-3.5 transition-[rotate] duration-200 ease-out in-data-popup-open:rotate-180" />
+                </MenuTrigger>
+                <MenuPopup align="start" className={cn("min-w-56", menuMotion)} side="top" sideOffset={8}>
+                  {projects.length > 0 && (
+                    <MenuGroup>
+                      <MenuGroupLabel>项目</MenuGroupLabel>
+                      <MenuRadioGroup
+                        onValueChange={(v) => {
+                          setProject(String(v));
+                          onProjectChange?.(String(v));
+                        }}
+                        value={project}
                       >
-                        <XIcon className="size-3" />
-                      </button>
-                    </motion.li>
-                  );
-                })}
-              </AnimatePresence>
-            </motion.ul>
+                        {projects.map((p) => (
+                          <MenuRadioItem key={p.id} value={p.id}>
+                            <span className="flex w-full items-center justify-between gap-4">
+                              {p.name}
+                              {p.path && (
+                                <span className="truncate text-muted-foreground text-xs">{p.path}</span>
+                              )}
+                            </span>
+                          </MenuRadioItem>
+                        ))}
+                      </MenuRadioGroup>
+                    </MenuGroup>
+                  )}
+                  {onCreateProject && (
+                    <MenuItem onClick={() => onCreateProject()}>
+                      <FolderPlusIcon />
+                      创建项目
+                    </MenuItem>
+                  )}
+                </MenuPopup>
+              </Menu>
+            </PromptInputFooter>
           )}
-        </AnimatePresence>
-
-        {/* 右上角：会话归属项目选择 */}
-        {(projects.length > 0 || onCreateProject) && (
-          <div className="flex justify-end">
-            <Menu>
-              <MenuTrigger className={toolBtn}>
-                <FolderIcon className="size-3.5" />
-                <span className="font-medium">{selectedProject?.name ?? "选择项目"}</span>
-                <ChevronDownIcon className="size-3.5 transition-[rotate] duration-200 ease-out in-data-popup-open:rotate-180" />
-              </MenuTrigger>
-              <MenuPopup align="end" className={cn("min-w-56", menuMotion)} side="bottom" sideOffset={8}>
-                {projects.length > 0 && (
-                  <MenuGroup>
-                    <MenuGroupLabel>项目</MenuGroupLabel>
-                    <MenuRadioGroup
-                      onValueChange={(v) => {
-                        setProject(String(v));
-                        onProjectChange?.(String(v));
-                      }}
-                      value={project}
-                    >
-                      {projects.map((p) => (
-                        <MenuRadioItem key={p.id} value={p.id}>
-                          <span className="flex w-full items-center justify-between gap-4">
-                            {p.name}
-                            {p.path && (
-                              <span className="truncate text-muted-foreground text-xs">{p.path}</span>
-                            )}
-                          </span>
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
-                  </MenuGroup>
-                )}
-                {onCreateProject && (
-                  <MenuItem onClick={() => onCreateProject()}>
-                    <FolderPlusIcon />
-                    创建项目
-                  </MenuItem>
-                )}
-              </MenuPopup>
-            </Menu>
-          </div>
-        )}
-
-        <label className="sr-only" htmlFor={inputId}>
-          Message
-        </label>
-        <textarea
-          className="block max-h-84 min-h-22 w-full resize-none bg-transparent px-2 py-1.5 text-sm leading-6 outline-none placeholder:text-muted-foreground/70"
-          id={inputId}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={recording ? "Listening…" : placeholder}
-          ref={textareaRef}
-          rows={1}
-          value={text}
-        />
-
-        <div className="mt-1 flex items-center gap-1">
-          <Menu>
-            <MenuTrigger
-              aria-label="Attach"
-              className={cn(
-                "group/plus grid size-8 shrink-0 place-items-center rounded-full border text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent data-popup-open:text-foreground",
-                press,
-              )}
-            >
-              <PlusIcon className="size-4 transition-[rotate] duration-200 ease-out group-data-popup-open/plus:rotate-45" />
-            </MenuTrigger>
-            <MenuPopup align="start" className={cn("min-w-44", menuMotion)} side="top" sideOffset={8}>
-              <MenuItem onClick={() => attach("file")}>
-                <FileTextIcon />
-                Upload a file
-              </MenuItem>
-              <MenuItem onClick={() => attach("image")}>
-                <ImageIcon />
-                Add an image
-              </MenuItem>
-              <MenuItem onClick={() => attach("link")}>
-                <LinkIcon />
-                Paste a link
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-
-          <Menu>
-            <MenuTrigger className={toolBtn}>
-              <span className="font-medium">{current?.name ?? "模型"}</span>
-              <ChevronDownIcon className="size-3.5 transition-[rotate] duration-200 ease-out in-data-popup-open:rotate-180" />
-            </MenuTrigger>
-            <MenuPopup align="start" className={cn("min-w-52", menuMotion)} side="top" sideOffset={8}>
-              {modelGroups.length === 0 ? (
-                <MenuGroup>
-                  <MenuGroupLabel>模型</MenuGroupLabel>
-                  <MenuItem disabled>尚未配置模型</MenuItem>
-                </MenuGroup>
-              ) : (
-                modelGroups.map((group) => (
-                  <MenuGroup key={group.id}>
-                    <MenuGroupLabel>{group.label}</MenuGroupLabel>
-                    <MenuRadioGroup
-                      onValueChange={(v) => {
-                        setModel(String(v));
-                        onModelChange?.(String(v));
-                      }}
-                      value={model}
-                    >
-                      {group.models.map((m) => (
-                        <MenuRadioItem key={m.id} value={m.id}>
-                          <span className="flex w-full items-center justify-between gap-4">
-                            {m.name}
-                            {m.hint && <span className="text-muted-foreground text-xs">{m.hint}</span>}
-                          </span>
-                        </MenuRadioItem>
-                      ))}
-                    </MenuRadioGroup>
-                  </MenuGroup>
-                ))
-              )}
-            </MenuPopup>
-          </Menu>
-
-          <motion.button
-            aria-pressed={approval}
-            className={cn(
-              "inline-flex h-8 shrink-0 items-center gap-1.5 overflow-hidden rounded-full border px-2.5 text-xs outline-none transition-[color,background-color,border-color] duration-150 focus-visible:ring-2 focus-visible:ring-ring",
-              approval
-                ? "border-warning/40 bg-warning/12 text-warning-foreground"
-                : "border-transparent text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}
-            layout
-            onClick={() => setApproval((a) => !a)}
-            title="Ask before the assistant takes actions in connected apps"
-            transition={spring}
-            type="button"
-            whileTap={{ scale: 0.97 }}
-          >
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.span
-                animate={{ scale: 1, opacity: 1, filter: "blur(0px)" }}
-                className="grid"
-                exit={{ scale: 0.6, opacity: 0, filter: "blur(2px)" }}
-                initial={{ scale: 0.6, opacity: 0, filter: "blur(2px)" }}
-                key={approval ? "on" : "off"}
-                transition={{ duration: 0.18, ease: easeOut }}
-              >
-                {approval ? <ShieldCheckIcon className="size-3.5" /> : <ShieldIcon className="size-3.5" />}
-              </motion.span>
-            </AnimatePresence>
-            <motion.span className="sr-only whitespace-nowrap @[25rem]:not-sr-only" layout="position">
-              {approval ? "Approval required" : "Auto-run"}
-            </motion.span>
-          </motion.button>
-
-          <div className="ms-auto flex items-center gap-1.5">
-            <VoiceButton onStop={stopRecording} recording={recording} setRecording={setRecording} />
-            <motion.button
-              animate={{ scale: canSend || reduce ? 1 : 0.9 }}
-              aria-label="Send message"
-              className={cn(
-                "relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full outline-none transition-[color,background-color] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-                canSend ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground/60",
-              )}
-              disabled={!canSend}
-              onClick={send}
-              transition={{ duration: 0.2, ease: easeOut }}
-              type="button"
-              whileTap={canSend ? { scale: 0.94, transition: { duration: 0.1 } } : undefined}
-            >
-              <AnimatePresence initial={false} mode="popLayout">
-                <motion.span
-                  animate={{ y: 0, opacity: 1 }}
-                  className="grid"
-                  exit={reduce ? { opacity: 0 } : { y: -22, opacity: 0 }}
-                  initial={reduce ? { opacity: 0 } : { y: 22, opacity: 0 }}
-                  key={sent}
-                  transition={{ duration: 0.25, ease: easeOut }}
-                >
-                  <ArrowUpIcon className="size-4" />
-                </motion.span>
-              </AnimatePresence>
-            </motion.button>
-          </div>
-        </div>
-      </div>
+        </PromptInputInset>
+      </PromptInput>
 
       {apps.length > 0 && (
         <div className="-mx-1 mt-2 flex items-center gap-1 overflow-x-auto px-2 py-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-24px),transparent)] [scrollbar-width:none]">
@@ -469,20 +362,106 @@ export function PromptBar({
   );
 }
 
+/** 工具行内通用选择控件：ghost pill 触发 + 图标/描述/选中勾单选菜单（对应官方 PromptInputSelect） */
+function PillSelect({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: PromptBarScene[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  if (options.length === 0) return null;
+  const current = options.find((s) => s.value === value);
+  const CurrentIcon = current?.icon;
+  return (
+    <Menu>
+      <MenuTrigger aria-label={label} className={toolBtn}>
+        {CurrentIcon && <CurrentIcon className="size-3.5" />}
+        <span className="font-medium">{current?.label ?? label}</span>
+        <ChevronDownIcon className="size-3.5 transition-[rotate] duration-200 ease-out in-data-popup-open:rotate-180" />
+      </MenuTrigger>
+      <MenuPopup align="start" className={cn("min-w-56", menuMotion)} side="top" sideOffset={8}>
+        <MenuGroup>
+          <MenuGroupLabel>{label}</MenuGroupLabel>
+          <MenuRadioGroup
+            onValueChange={(v) => onChange(String(v))}
+            value={value}
+          >
+            {options.map((s) => {
+              const Icon = s.icon;
+              return (
+                <MenuRadioItem key={s.value} value={s.value}>
+                  <span className="flex w-full min-w-0 items-start gap-2 py-0.5">
+                    {Icon && <Icon className="mt-0.5 size-4 shrink-0" />}
+                    <span className="flex min-w-0 flex-col">
+                      <span>{s.label}</span>
+                      {s.description && (
+                        <span className="truncate text-muted-foreground text-xs">
+                          {s.description}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                </MenuRadioItem>
+              );
+            })}
+          </MenuRadioGroup>
+        </MenuGroup>
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+/** 加号按钮：打开系统文件选择器（真实附件） */
+function PlusButton() {
+  const context = usePromptInput();
+  return (
+    <button
+      aria-label="Attach"
+      className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => context.openFileDialog()}
+      type="button"
+    >
+      <PaperclipIcon className="size-4" />
+    </button>
+  );
+}
+
+/** 审批级别选项（形态对齐豆包：手动审批 / 自动审批 / 完全访问） */
+const APPROVAL_OPTIONS: PromptBarScene[] = [
+  { value: "manual", label: "手动审批", icon: HandIcon, description: "重要操作由你确认" },
+  { value: "auto", label: "自动审批", icon: BotIcon, description: "由 AI 审核，必要时再询问你" },
+  { value: "full", label: "完全访问", icon: ShieldCheckIcon, description: "不经审批，直接在本机运行" },
+];
+
+/** 语音按钮（占位演示）：录音态展示电平动画，结束后把模拟转写文本回填输入框 */
 function VoiceButton({
   recording,
   setRecording,
-  onStop,
+  transcript,
 }: {
   recording: boolean;
   setRecording: (v: boolean) => void;
-  onStop: (keep: boolean) => void;
+  transcript: string;
 }) {
   const reduce = useReducedMotion();
+  const { text, setText, textareaRef } = usePromptInput();
   const [levels, setLevels] = useState([0.3, 0.5, 0.8, 0.5, 0.3]);
   const [seconds, setSeconds] = useState(0);
-  const stopRef = useRef(onStop);
-  stopRef.current = onStop;
+
+  const stop = (keep: boolean) => {
+    setRecording(false);
+    if (keep) {
+      setText(text ? `${text.trimEnd()} ${transcript}` : transcript);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    }
+  };
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
 
   useEffect(() => {
     if (!recording) return;
@@ -520,7 +499,7 @@ function VoiceButton({
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
       initial={false}
-      onClick={() => (recording ? onStop(true) : setRecording(true))}
+      onClick={() => (recording ? stop(true) : setRecording(true))}
       transition={{ duration: reduce ? 0 : 0.25, ease: easeOut }}
       type="button"
       whileTap={{ scale: 0.97 }}
